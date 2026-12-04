@@ -5,19 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
-
 type PugRecon struct{}
-
 
 type PugReconResult struct {
 	Name string `json:"name"`
 }
-
 
 type PugReconAPIResponse struct {
 	Results        []PugReconResult `json:"results"`
@@ -27,11 +24,9 @@ type PugReconAPIResponse struct {
 	Message        string           `json:"message"`
 }
 
-
 func (p *PugRecon) Name() string {
 	return "pugrecon"
 }
-
 
 func (p *PugRecon) Run(ctx context.Context, domain string, s *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -39,13 +34,11 @@ func (p *PugRecon) Run(ctx context.Context, domain string, s *session.Session) <
 	go func() {
 		defer close(results)
 
-		
 		if s.Keys.PugRecon == "" {
 			results <- Result{Source: p.Name(), Error: fmt.Errorf("PugRecon API key not configured")}
 			return
 		}
 
-		
 		postData := map[string]string{"domain_name": domain}
 		bodyBytes, err := json.Marshal(postData)
 		if err != nil {
@@ -53,7 +46,6 @@ func (p *PugRecon) Run(ctx context.Context, domain string, s *session.Session) <
 			return
 		}
 
-		
 		apiURL := "https://pugrecon.com/api/v1/domains"
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, bytes.NewReader(bodyBytes))
 		if err != nil {
@@ -61,7 +53,6 @@ func (p *PugRecon) Run(ctx context.Context, domain string, s *session.Session) <
 			return
 		}
 
-		
 		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
 		req.Header.Set("Authorization", "Bearer "+s.Keys.PugRecon)
 		req.Header.Set("Content-Type", "application/json")
@@ -74,7 +65,6 @@ func (p *PugRecon) Run(ctx context.Context, domain string, s *session.Session) <
 		}
 		defer resp.Body.Close()
 
-		
 		if resp.StatusCode == 401 {
 			results <- Result{Source: p.Name(), Error: fmt.Errorf("invalid PugRecon API key")}
 			return
@@ -86,7 +76,6 @@ func (p *PugRecon) Run(ctx context.Context, domain string, s *session.Session) <
 		}
 
 		if resp.StatusCode != http.StatusOK {
-			
 			var apiResp PugReconAPIResponse
 			if json.NewDecoder(resp.Body).Decode(&apiResp) == nil && apiResp.Message != "" {
 				results <- Result{Source: p.Name(), Error: fmt.Errorf("HTTP error %d: %s", resp.StatusCode, apiResp.Message)}
@@ -96,28 +85,24 @@ func (p *PugRecon) Run(ctx context.Context, domain string, s *session.Session) <
 			return
 		}
 
-		
 		var response PugReconAPIResponse
 		if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
 			results <- Result{Source: p.Name(), Error: fmt.Errorf("failed to decode JSON: %w", err)}
 			return
 		}
 
-		
 		if response.Message != "" && len(response.Results) == 0 {
 			results <- Result{Source: p.Name(), Error: fmt.Errorf("API error: %s", response.Message)}
 			return
 		}
 
-		
 		seen := make(map[string]bool)
 		for _, result := range response.Results {
 			hostname := strings.TrimSpace(strings.ToLower(result.Name))
-			
-			
-			if hostname != "" && hostname != domain && 
-			   strings.HasSuffix(hostname, "."+domain) && 
-			   p.isValidHostname(hostname) && !seen[hostname] {
+
+			if hostname != "" && hostname != domain &&
+				strings.HasSuffix(hostname, "."+domain) &&
+				p.isValidHostname(hostname) && !seen[hostname] {
 				seen[hostname] = true
 
 				select {
@@ -132,13 +117,11 @@ func (p *PugRecon) Run(ctx context.Context, domain string, s *session.Session) <
 	return results
 }
 
-
 func (p *PugRecon) isValidHostname(hostname string) bool {
 	if len(hostname) == 0 || len(hostname) > 253 {
 		return false
 	}
 
-	
 	if strings.HasPrefix(hostname, ".") || strings.HasSuffix(hostname, ".") {
 		return false
 	}
@@ -147,21 +130,18 @@ func (p *PugRecon) isValidHostname(hostname string) bool {
 		return false
 	}
 
-	
 	if !strings.Contains(hostname, ".") {
 		return false
 	}
 
-	
 	for _, char := range hostname {
-		if !((char >= 'a' && char <= 'z') || 
-			 (char >= '0' && char <= '9') || 
-			 char == '-' || char == '.') {
+		if !((char >= 'a' && char <= 'z') ||
+			(char >= '0' && char <= '9') ||
+			char == '-' || char == '.') {
 			return false
 		}
 	}
 
-	
 	if strings.HasPrefix(hostname, "-") || strings.HasSuffix(hostname, "-") {
 		return false
 	}

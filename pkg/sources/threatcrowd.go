@@ -4,15 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/samogod/samoscout/pkg/session"
 	"io"
 	"net/http"
-	"github.com/samogod/samoscout/pkg/session"
 	"strings"
 )
 
-
 type ThreatCrowd struct{}
-
 
 type ThreatCrowdResponse struct {
 	ResponseCode string   `json:"response_code"`
@@ -20,11 +18,9 @@ type ThreatCrowdResponse struct {
 	Undercount   string   `json:"undercount"`
 }
 
-
 func (t *ThreatCrowd) Name() string {
 	return "threatcrowd"
 }
-
 
 func (t *ThreatCrowd) Run(ctx context.Context, domain string, session *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -34,7 +30,7 @@ func (t *ThreatCrowd) Run(ctx context.Context, domain string, session *session.S
 
 		seen := make(map[string]bool)
 		url := fmt.Sprintf("http://ci-www.threatcrowd.org/searchApi/v2/domain/report/?domain=%s", domain)
-		
+
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
 			results <- Result{Source: t.Name(), Error: fmt.Errorf("failed to create request: %w", err)}
@@ -67,16 +63,14 @@ func (t *ThreatCrowd) Run(ctx context.Context, domain string, session *session.S
 			return
 		}
 
-		
 		if response.ResponseCode != "1" {
 			results <- Result{Source: t.Name(), Error: fmt.Errorf("API returned response code: %s", response.ResponseCode)}
 			return
 		}
 
-		
 		for _, subdomain := range response.Subdomains {
 			hostname := strings.TrimSpace(strings.ToLower(subdomain))
-			
+
 			if hostname != "" && !seen[hostname] {
 				seen[hostname] = true
 

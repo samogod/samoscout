@@ -4,15 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strconv"
 	"strings"
 )
 
-
 type ThreatBook struct{}
-
 
 type ThreatBookResponse struct {
 	ResponseCode int64  `json:"response_code"`
@@ -26,11 +24,9 @@ type ThreatBookResponse struct {
 	} `json:"data"`
 }
 
-
 func (t *ThreatBook) Name() string {
 	return "threatbook"
 }
-
 
 func (t *ThreatBook) Run(ctx context.Context, domain string, session *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -38,7 +34,6 @@ func (t *ThreatBook) Run(ctx context.Context, domain string, session *session.Se
 	go func() {
 		defer close(results)
 
-		
 		if session.Keys.ThreatBook == "" {
 			results <- Result{Source: t.Name(), Error: fmt.Errorf("ThreatBook API key not configured")}
 			return
@@ -46,7 +41,7 @@ func (t *ThreatBook) Run(ctx context.Context, domain string, session *session.Se
 
 		seen := make(map[string]bool)
 		url := fmt.Sprintf("https://api.threatbook.cn/v3/domain/sub_domains?apikey=%s&resource=%s", session.Keys.ThreatBook, domain)
-		
+
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
 			results <- Result{Source: t.Name(), Error: fmt.Errorf("failed to create request: %w", err)}
@@ -68,24 +63,21 @@ func (t *ThreatBook) Run(ctx context.Context, domain string, session *session.Se
 			return
 		}
 
-		
 		if response.ResponseCode != 0 {
 			results <- Result{Source: t.Name(), Error: fmt.Errorf("API error code %d: %s", response.ResponseCode, response.VerboseMsg)}
 			return
 		}
 
-		
 		total, err := strconv.ParseInt(response.Data.SubDomains.Total, 10, 64)
 		if err != nil {
 			results <- Result{Source: t.Name(), Error: fmt.Errorf("failed to parse total count: %w", err)}
 			return
 		}
 
-		
 		if total > 0 {
 			for _, subdomain := range response.Data.SubDomains.Data {
 				hostname := strings.TrimSpace(strings.ToLower(subdomain))
-				
+
 				if hostname != "" && !seen[hostname] {
 					seen[hostname] = true
 

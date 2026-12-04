@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
@@ -64,7 +64,7 @@ func (m *MySSL) Run(ctx context.Context, domain string, s *session.Session) <-ch
 			results <- Result{Source: m.Name(), Error: fmt.Errorf("failed to decode JSON: %w", err)}
 			return
 		}
-		
+
 		if myssLResponse.Code != 0 {
 			if len(myssLResponse.Data) == 0 {
 				results <- Result{Source: m.Name(), Error: fmt.Errorf("API error: %s", myssLResponse.Error)}
@@ -123,4 +123,3 @@ func (m *MySSL) isValidSubdomain(subdomain, domain string) bool {
 
 	return true
 }
-

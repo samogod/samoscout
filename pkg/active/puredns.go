@@ -3,50 +3,44 @@ package active
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/samogod/samoscout/pkg/deps"
 )
 
 func getPureDnsPath() (string, error) {
-	if path, err := exec.LookPath("puredns"); err == nil {
-		return path, nil
+	return deps.PureDNSPath()
+}
+
+func massdnsArgs() []string {
+	if p, err := deps.MassDNSPath(); err == nil {
+		return []string{"--bin", p}
 	}
-
-	goBinPaths := []string{}
-
-	if gopath := os.Getenv("GOPATH"); gopath != "" {
-		goBinPaths = append(goBinPaths, filepath.Join(gopath, "bin", "puredns"))
-	}
-
-	if home := os.Getenv("HOME"); home != "" {
-		goBinPaths = append(goBinPaths, filepath.Join(home, "go", "bin", "puredns"))
-	}
-
-	for _, path := range goBinPaths {
-		if _, err := os.Stat(path); err == nil {
-			return path, nil
-		}
-	}
-
-	return "", fmt.Errorf("puredns not found")
+	return nil
 }
 
 func EnsurePureDns(verbose bool) error {
+	if c := deps.CheckMassDNS("DNS resolution"); !c.OK {
+		return fmt.Errorf("massdns is required for DNS resolution but was not found; install it with: %s", c.Fix)
+	}
+
 	if path, err := getPureDnsPath(); err == nil {
 		if verbose {
-			fmt.Printf("[DBG] puredns binary found: %s\n", path)
+			fmt.Fprintf(os.Stderr, "[DBG] puredns binary found: %s\n", path)
 		}
 		return nil
 	}
 
 	if verbose {
-		fmt.Println("[DBG] puredns not found, installing via go install...")
+		fmt.Fprintln(os.Stderr, "[DBG] puredns not found, installing via go install...")
 	}
 
 	cmd := exec.Command("go", "install", "github.com/d3mondev/puredns/v2@latest")
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
 
 	if err := cmd.Run(); err != nil {
@@ -54,9 +48,9 @@ func EnsurePureDns(verbose bool) error {
 	}
 
 	if path, err := getPureDnsPath(); err == nil {
-		fmt.Printf("[ACTIVE] puredns installed successfully: %s\n", path)
+		fmt.Fprintf(os.Stderr, "[ACTIVE] puredns installed successfully: %s\n", path)
 	} else {
-		fmt.Println("[ACTIVE] puredns installed successfully")
+		fmt.Fprintln(os.Stderr, "[ACTIVE] puredns installed successfully")
 	}
 
 	return nil
@@ -96,13 +90,14 @@ func RunPureDns(subdomainFile, resolverFile, outputFile, domain string, verbose 
 		"--wildcard-tests", "30",
 		"--wildcard-batch", "1000000",
 	}
+	args = append(args, massdnsArgs()...)
 
 	if verbose {
-		fmt.Printf("[DBG] executing: %s %s\n", purednsPath, strings.Join(args, " "))
+		fmt.Fprintf(os.Stderr, "[DBG] executing: %s %s\n", purednsPath, strings.Join(args, " "))
 	}
 
 	cmd := exec.Command(purednsPath, args...)
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = io.Discard
 	cmd.Stderr = os.Stderr
 
 	if err := cmd.Run(); err != nil {
@@ -154,13 +149,14 @@ func RunPureDnsWithTrusted(subdomainFile, normalResolverFile, trustedResolverFil
 		"--wildcard-tests", "30",
 		"--wildcard-batch", "1000000",
 	}
+	args = append(args, massdnsArgs()...)
 
 	if verbose {
-		fmt.Printf("[DBG] executing: %s %s\n", purednsPath, strings.Join(args, " "))
+		fmt.Fprintf(os.Stderr, "[DBG] executing: %s %s\n", purednsPath, strings.Join(args, " "))
 	}
 
 	cmd := exec.Command(purednsPath, args...)
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = io.Discard
 	cmd.Stderr = os.Stderr
 
 	if err := cmd.Run(); err != nil {
@@ -201,7 +197,7 @@ func ResolveDNS(subdomains []string, outputDir string, domain string, verbose bo
 	}
 
 	if verbose {
-		fmt.Println("[DBG] preparing dns resolvers...")
+		fmt.Fprintln(os.Stderr, "[DBG] preparing dns resolvers...")
 	}
 	normalResolverFile, trustedResolverFile, err := DownloadResolvers(outputDir, verbose)
 	if err != nil {
@@ -213,7 +209,7 @@ func ResolveDNS(subdomains []string, outputDir string, domain string, verbose bo
 		return nil, fmt.Errorf("failed to write subdomains: %w", err)
 	}
 
-	fmt.Printf("[ACTIVE] Starting DNS resolution: %d subdomains\n", len(subdomains))
+	fmt.Fprintf(os.Stderr, "[ACTIVE] Starting DNS resolution: %d subdomains\n", len(subdomains))
 
 	outputFile := filepath.Join(outputDir, "resolved_subdomains.txt")
 	resolvedSubdomains, err := RunPureDnsWithTrusted(subdomainFile, normalResolverFile, trustedResolverFile, outputFile, domain, verbose)
@@ -221,7 +217,7 @@ func ResolveDNS(subdomains []string, outputDir string, domain string, verbose bo
 		return nil, err
 	}
 
-	fmt.Printf("[ACTIVE] DNS resolution complete: %d/%d subdomains resolved\n",
+	fmt.Fprintf(os.Stderr, "[ACTIVE] DNS resolution complete: %d/%d subdomains resolved\n",
 		len(resolvedSubdomains), len(subdomains))
 
 	return resolvedSubdomains, nil
@@ -277,13 +273,14 @@ func RunPurednsBruteforce(wordlistFile string, domains []string, normalResolver,
 		"--wildcard-tests", "30",
 		"--wildcard-batch", "1000000",
 	}
+	args = append(args, massdnsArgs()...)
 
 	if verbose {
-		fmt.Printf("[DBG] executing: %s %s\n", purednsPath, strings.Join(args, " "))
+		fmt.Fprintf(os.Stderr, "[DBG] executing: %s %s\n", purednsPath, strings.Join(args, " "))
 	}
 
 	cmd := exec.Command(purednsPath, args...)
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = io.Discard
 	cmd.Stderr = os.Stderr
 
 	if err := cmd.Run(); err != nil {

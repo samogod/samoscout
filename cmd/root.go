@@ -4,11 +4,12 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
-	"os"
 	"github.com/samogod/samoscout/pkg/config"
 	"github.com/samogod/samoscout/pkg/database"
+	"github.com/samogod/samoscout/pkg/deps"
 	"github.com/samogod/samoscout/pkg/orchestrator"
 	"github.com/samogod/samoscout/pkg/session"
+	"os"
 	"sort"
 	"strings"
 
@@ -76,7 +77,7 @@ func Execute() {
 
 func DebugLog(format string, args ...interface{}) {
 	if Verbose {
-		fmt.Printf("[DBG] "+format+"\n", args...)
+		fmt.Fprintf(os.Stderr, "[DBG] "+format+"\n", args...)
 	}
 }
 
@@ -101,12 +102,13 @@ INPUT:
    -dL, -list string       file containing list of domains to enumerate
 
 SOURCE:
-   -s, -sources string     comma-separated list of sources to use (e.g., 'subdomaincenter,shrewdeye')
+   -s, -sources string     comma-separated list of sources to use (e.g., 'subdomaincenter,crtsh')
    -es string              comma-separated list of sources to exclude (e.g., 'alienvault,zoomeyeapi')
 
 ACTIVE ENUMERATION:
    -active                 enable active subdomain enumeration (wordlist + dsieve + mksub)
    -w, -wordlist string    custom wordlist path for active enumeration (default: six2dez wordlist)
+   -deep-enum              enable deep level enumeration (dsieve + trickest wordlists)
 
 AI PREDICTION:
    -llm                    enable AI-powered subdomain prediction
@@ -125,7 +127,7 @@ OUTPUT:
    -stats                  display source statistics after scan
 
 CONFIGURATION:
-   -c, -config string      config file path (default: config/config.yaml)
+   -c, -config string      config file path (default: ./config.yaml, else the per-user config)
 
 OPTIMIZATION:
    -v, -verbose            enable verbose/debug output
@@ -133,7 +135,7 @@ OPTIMIZATION:
 Use "{{.CommandPath}} [command] --help" for more information about a command.{{end}}
 `)
 
-	rootCmd.PersistentFlags().StringVarP(&configFile, "config", "c", "", "config file path (default: config/config.yaml)")
+	rootCmd.PersistentFlags().StringVarP(&configFile, "config", "c", "", "config file path (default: ./config.yaml, else the per-user config)")
 
 	rootCmd.Flags().StringVarP(&domain, "domain", "d", "", "target domain to enumerate")
 	rootCmd.Flags().StringVar(&domainList, "dL", "", "file containing list of domains to enumerate")
@@ -142,7 +144,7 @@ Use "{{.CommandPath}} [command] --help" for more information about a command.{{e
 	rootCmd.Flags().BoolVar(&silent, "silent", false, "silent mode - no banner or extra output")
 	rootCmd.Flags().BoolVar(&stats, "stats", false, "display source statistics after scan")
 	rootCmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "enable verbose/debug output")
-	rootCmd.Flags().StringVarP(&sources, "sources", "s", "", "comma-separated list of sources to run (e.g., 'subdomaincenter,shrewdeye')")
+	rootCmd.Flags().StringVarP(&sources, "sources", "s", "", "comma-separated list of sources to run (e.g., 'subdomaincenter,crtsh')")
 	rootCmd.Flags().StringVar(&excludeSources, "es", "", "comma-separated list of sources to exclude (e.g., 'alienvault,zoomeyeapi')")
 	rootCmd.Flags().BoolVar(&activeEnum, "active", false, "enable active subdomain enumeration (wordlist + dsieve + mksub)")
 	rootCmd.Flags().BoolVar(&deepEnum, "deep-enum", false, "enable deep level enumeration (dsieve + trickest wordlists)")
@@ -194,11 +196,21 @@ func runScan(cmd *cobra.Command, args []string) {
 		domains = filedomains
 	}
 
+	preflightOptions, checks := orch.Preflight(orchestrator.ScanOptions{
+		ActiveEnum: activeEnum,
+		LLMEnum:    llmEnum,
+		HttpxProbe: httpxProbe,
+	})
+	reportPreflight(checks, preflightOptions)
+
 	allSuccess := true
 	for _, targetDomain := range domains {
 		DebugLog("enumerating subdomains for %s", targetDomain)
 
 		scanOptions := orchestrator.ScanOptions{
+			DisableActive:  preflightOptions.DisableActive,
+			DisableLLM:     preflightOptions.DisableLLM,
+			DisableHttpx:   preflightOptions.DisableHttpx,
 			Domain:         targetDomain,
 			JSONFormat:     jsonFormat,
 			Stats:          stats,
@@ -238,6 +250,35 @@ func runScan(cmd *cobra.Command, args []string) {
 	} else {
 		os.Exit(1)
 	}
+}
+
+func reportPreflight(checks []deps.Check, opts orchestrator.ScanOptions) {
+	var problems []deps.Check
+	for _, c := range checks {
+		if !c.OK {
+			problems = append(problems, c)
+		}
+	}
+	if len(problems) == 0 {
+		return
+	}
+
+	if printChecks(os.Stderr, problems, false) == 0 {
+		return
+	}
+	var off []string
+	if opts.DisableActive {
+		off = append(off, "--active")
+	}
+	if opts.DisableLLM {
+		off = append(off, "--llm")
+	}
+	if opts.DisableHttpx {
+		off = append(off, "--httpx")
+	}
+	color.New(color.FgYellow).Fprintf(os.Stderr,
+		"[WARN] skipping %s until the above is installed; the passive scan runs as normal. Run 'samoscout doctor' to re-check.\n\n",
+		strings.Join(off, ", "))
 }
 
 func readDomainsFromFile(filename string) ([]string, error) {
@@ -329,13 +370,13 @@ func displayJSONResults(result *orchestrator.ScanResult) {
 func writeTXTFile(result *orchestrator.ScanResult, filename string) error {
 	var file *os.File
 	var err error
-	
+
 	if _, statErr := os.Stat(filename); os.IsNotExist(statErr) {
 		file, err = os.Create(filename)
 	} else {
 		file, err = os.OpenFile(filename, os.O_APPEND|os.O_WRONLY, 0644)
 	}
-	
+
 	if err != nil {
 		return fmt.Errorf("failed to open file: %w", err)
 	}
@@ -353,13 +394,13 @@ func writeTXTFile(result *orchestrator.ScanResult, filename string) error {
 func writeJSONFile(result *orchestrator.ScanResult, filename string) error {
 	var file *os.File
 	var err error
-	
+
 	if _, statErr := os.Stat(filename); os.IsNotExist(statErr) {
 		file, err = os.Create(filename)
 	} else {
 		file, err = os.OpenFile(filename, os.O_APPEND|os.O_WRONLY, 0644)
 	}
-	
+
 	if err != nil {
 		return fmt.Errorf("failed to open file: %w", err)
 	}

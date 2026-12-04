@@ -4,10 +4,13 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/samogod/samoscout/pkg/deps"
 )
 
 type HttpxResult struct {
@@ -22,43 +25,23 @@ type HttpxResult struct {
 }
 
 func getHttpxPath() (string, error) {
-	if path, err := exec.LookPath("httpx"); err == nil {
-		return path, nil
-	}
-
-	goBinPaths := []string{}
-
-	if gopath := os.Getenv("GOPATH"); gopath != "" {
-		goBinPaths = append(goBinPaths, filepath.Join(gopath, "bin", "httpx"))
-	}
-
-	if home := os.Getenv("HOME"); home != "" {
-		goBinPaths = append(goBinPaths, filepath.Join(home, "go", "bin", "httpx"))
-	}
-
-	for _, path := range goBinPaths {
-		if _, err := os.Stat(path); err == nil {
-			return path, nil
-		}
-	}
-
-	return "", fmt.Errorf("httpx not found")
+	return deps.HttpxPath()
 }
 
 func EnsureHttpx(verbose bool) error {
 	if path, err := getHttpxPath(); err == nil {
 		if verbose {
-			fmt.Printf("[DBG] httpx binary found: %s\n", path)
+			fmt.Fprintf(os.Stderr, "[DBG] httpx binary found: %s\n", path)
 		}
 		return nil
 	}
 
 	if verbose {
-		fmt.Println("[DBG] httpx not found, installing via go install...")
+		fmt.Fprintln(os.Stderr, "[DBG] httpx not found, installing via go install...")
 	}
 
 	cmd := exec.Command("go", "install", "-v", "github.com/projectdiscovery/httpx/cmd/httpx@latest")
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
 
 	if err := cmd.Run(); err != nil {
@@ -66,9 +49,9 @@ func EnsureHttpx(verbose bool) error {
 	}
 
 	if path, err := getHttpxPath(); err == nil {
-		fmt.Printf("[ACTIVE] httpx installed successfully: %s\n", path)
+		fmt.Fprintf(os.Stderr, "[ACTIVE] httpx installed successfully: %s\n", path)
 	} else {
-		fmt.Println("[ACTIVE] httpx installed successfully")
+		fmt.Fprintln(os.Stderr, "[ACTIVE] httpx installed successfully")
 	}
 
 	return nil
@@ -105,11 +88,11 @@ func RunHttpx(subdomainFile, outputFile string, verbose bool) ([]HttpxResult, er
 	}
 
 	if verbose {
-		fmt.Printf("[DBG] executing: %s %s\n", httpxPath, strings.Join(args, " "))
+		fmt.Fprintf(os.Stderr, "[DBG] executing: %s %s\n", httpxPath, strings.Join(args, " "))
 	}
 
 	cmd := exec.Command(httpxPath, args...)
-	cmd.Stdout = os.Stdout
+	cmd.Stdout = io.Discard
 	cmd.Stderr = os.Stderr
 
 	if err := cmd.Run(); err != nil {
@@ -133,8 +116,8 @@ func readHttpxResults(filePath string) ([]HttpxResult, error) {
 
 	var results []HttpxResult
 	scanner := bufio.NewScanner(file)
-    buf := make([]byte, 0, 1024*1024)
-    scanner.Buffer(buf, 64*1024*1024)
+	buf := make([]byte, 0, 1024*1024)
+	scanner.Buffer(buf, 64*1024*1024)
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -162,8 +145,8 @@ func readSimpleList(filePath string) ([]string, error) {
 
 	var lines []string
 	scanner := bufio.NewScanner(file)
-    buf := make([]byte, 0, 128*1024)
-    scanner.Buffer(buf, 8*1024*1024)
+	buf := make([]byte, 0, 128*1024)
+	scanner.Buffer(buf, 8*1024*1024)
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -185,7 +168,7 @@ func ProbeHTTPSimple(subdomains []string, outputDir string, verbose bool) ([]str
 		return nil, fmt.Errorf("failed to write subdomains for httpx: %w", err)
 	}
 
-	fmt.Printf("[ACTIVE] Probing HTTP/HTTPS on %d subdomains\n", len(subdomains))
+	fmt.Fprintf(os.Stderr, "[ACTIVE] Probing HTTP/HTTPS on %d subdomains\n", len(subdomains))
 
 	outputFile := filepath.Join(outputDir, "active_web_services.txt")
 
@@ -206,7 +189,7 @@ func ProbeHTTPSimple(subdomains []string, outputDir string, verbose bool) ([]str
 	}
 
 	if verbose {
-		fmt.Printf("[DBG] executing: %s %s\n", httpxPath, strings.Join(args, " "))
+		fmt.Fprintf(os.Stderr, "[DBG] executing: %s %s\n", httpxPath, strings.Join(args, " "))
 	}
 
 	cmd := exec.Command(httpxPath, args...)
@@ -219,7 +202,7 @@ func ProbeHTTPSimple(subdomains []string, outputDir string, verbose bool) ([]str
 		return nil, fmt.Errorf("failed to read httpx output: %w", err)
 	}
 
-	fmt.Printf("[ACTIVE] Found %d active web services\n", len(activeURLs))
+	fmt.Fprintf(os.Stderr, "[ACTIVE] Found %d active web services\n", len(activeURLs))
 
 	return activeURLs, nil
 }
@@ -238,9 +221,9 @@ func ProbeHTTP(subdomains []string, outputDir string, inputFileName string, verb
 		return nil, nil, fmt.Errorf("failed to write subdomains for httpx: %w", err)
 	}
 
-	fmt.Printf("[ACTIVE] Starting HTTP probing: %d subdomains\n", len(subdomains))
+	fmt.Fprintf(os.Stderr, "[ACTIVE] Starting HTTP probing: %d subdomains\n", len(subdomains))
 
-    outputFile := filepath.Join(outputDir, "httpx_results.json")
+	outputFile := filepath.Join(outputDir, "httpx_results.json")
 	results, err := RunHttpx(subdomainFile, outputFile, verbose)
 	if err != nil {
 		return nil, nil, err
@@ -251,17 +234,17 @@ func ProbeHTTP(subdomains []string, outputDir string, inputFileName string, verb
 		activeHosts = append(activeHosts, result.Host)
 	}
 
-	fmt.Printf("[ACTIVE] HTTP probing complete: %d/%d hosts are active web services\n",
+	fmt.Fprintf(os.Stderr, "[ACTIVE] HTTP probing complete: %d/%d hosts are active web services\n",
 		len(activeHosts), len(subdomains))
 
 	if verbose && len(results) > 0 {
-		fmt.Printf("[DBG] Active web services summary:\n")
+		fmt.Fprintf(os.Stderr, "[DBG] Active web services summary:\n")
 		statusCounts := make(map[int]int)
 		for _, result := range results {
 			statusCounts[result.StatusCode]++
 		}
 		for status, count := range statusCounts {
-			fmt.Printf("[DBG]   HTTP %d: %d hosts\n", status, count)
+			fmt.Fprintf(os.Stderr, "[DBG]   HTTP %d: %d hosts\n", status, count)
 		}
 	}
 

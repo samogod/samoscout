@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
@@ -73,10 +73,10 @@ func (b *BeVigil) Run(ctx context.Context, domain string, s *session.Session) <-
 		seen := make(map[string]bool)
 		for _, subdomain := range bevigilResp.Subdomains {
 			hostname := strings.TrimSpace(strings.ToLower(subdomain))
-			
+
 			if hostname != "" && strings.HasSuffix(hostname, "."+domain) && !seen[hostname] {
 				seen[hostname] = true
-				
+
 				select {
 				case results <- Result{Source: b.Name(), Value: hostname, Type: "subdomain"}:
 				case <-ctx.Done():

@@ -237,7 +237,7 @@ func CheckAndUpdate(currentVersion string, verbose bool) error {
 		return err
 	}
 
-	fmt.Printf("\n✓ Successfully updated to version %s\n", latestVersion)
+	fmt.Printf("\nSuccessfully updated to version %s\n", latestVersion)
 	fmt.Println("Please restart samoscout to use the new version")
 
 	return nil

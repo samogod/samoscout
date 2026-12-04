@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
-
 type DigitalYama struct{}
-
 
 type DigitalYamaResponse struct {
 	Query        string   `json:"query"`
@@ -23,7 +21,6 @@ type DigitalYamaResponse struct {
 	} `json:"usage_summary"`
 }
 
-
 type DigitalYamaErrorResponse struct {
 	Detail []struct {
 		Loc  []string `json:"loc"`
@@ -32,11 +29,9 @@ type DigitalYamaErrorResponse struct {
 	} `json:"detail"`
 }
 
-
 func (d *DigitalYama) Name() string {
 	return "digitalyama"
 }
-
 
 func (d *DigitalYama) Run(ctx context.Context, domain string, s *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -44,13 +39,11 @@ func (d *DigitalYama) Run(ctx context.Context, domain string, s *session.Session
 	go func() {
 		defer close(results)
 
-		
 		if s.Keys.DigitalYama == "" {
 			results <- Result{Source: d.Name(), Error: fmt.Errorf("DigitalYama API key not configured")}
 			return
 		}
 
-		
 		url := fmt.Sprintf("https://api.digitalyama.com/subdomain_finder?domain=%s", domain)
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
@@ -58,7 +51,6 @@ func (d *DigitalYama) Run(ctx context.Context, domain string, s *session.Session
 			return
 		}
 
-		
 		req.Header.Set("x-api-key", s.Keys.DigitalYama)
 		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
 		req.Header.Set("Accept", "application/json")
@@ -70,7 +62,6 @@ func (d *DigitalYama) Run(ctx context.Context, domain string, s *session.Session
 		}
 		defer resp.Body.Close()
 
-		
 		if resp.StatusCode != http.StatusOK {
 			var errResponse DigitalYamaErrorResponse
 			if err := json.NewDecoder(resp.Body).Decode(&errResponse); err != nil {
@@ -87,19 +78,16 @@ func (d *DigitalYama) Run(ctx context.Context, domain string, s *session.Session
 			return
 		}
 
-		
 		var digitalYamaResp DigitalYamaResponse
 		if err := json.NewDecoder(resp.Body).Decode(&digitalYamaResp); err != nil {
 			results <- Result{Source: d.Name(), Error: fmt.Errorf("failed to decode JSON: %w", err)}
 			return
 		}
 
-		
 		seen := make(map[string]bool)
 		for _, subdomain := range digitalYamaResp.Subdomains {
 			hostname := strings.TrimSpace(strings.ToLower(subdomain))
-			
-			
+
 			if hostname != "" && hostname != domain && strings.HasSuffix(hostname, "."+domain) && !seen[hostname] {
 				seen[hostname] = true
 

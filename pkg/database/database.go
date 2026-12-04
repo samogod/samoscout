@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"github.com/samogod/samoscout/pkg/config"
+	"os"
 	"time"
 
 	_ "github.com/lib/pq"
@@ -17,11 +18,11 @@ type DB struct {
 }
 
 type SubdomainRecord struct {
-	Domain     string
-	Subdomain  string
-	Status     string
-	FirstSeen  time.Time
-	LastSeen   time.Time
+	Domain    string
+	Subdomain string
+	Status    string
+	FirstSeen time.Time
+	LastSeen  time.Time
 }
 
 const DBName = "samoscout_track"
@@ -32,7 +33,7 @@ func New(cfg *config.Database) (*DB, error) {
 	}
 
 	if !cfg.Enabled {
-		fmt.Println("[INF] Database connection disabled.")
+		fmt.Fprintln(os.Stderr, "[INF] Database connection disabled.")
 		return db, nil
 	}
 
@@ -41,30 +42,30 @@ func New(cfg *config.Database) (*DB, error) {
 
 	postgresConn, err := sql.Open("postgres", postgresConnStr)
 	if err != nil {
-		fmt.Println("[INF] Database connection disabled.")
+		fmt.Fprintln(os.Stderr, "[INF] Database connection disabled.")
 		return db, fmt.Errorf("failed to connect to postgres: %w", err)
 	}
 	defer postgresConn.Close()
 
 	if err := postgresConn.Ping(); err != nil {
-		fmt.Println("[INF] Database connection disabled.")
+		fmt.Fprintln(os.Stderr, "[INF] Database connection disabled.")
 		return db, fmt.Errorf("failed to ping postgres: %w", err)
 	}
 
 	var exists bool
 	err = postgresConn.QueryRow("SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname = $1)", DBName).Scan(&exists)
 	if err != nil {
-		fmt.Println("[INF] Database connection disabled.")
+		fmt.Fprintln(os.Stderr, "[INF] Database connection disabled.")
 		return db, fmt.Errorf("failed to check database existence: %w", err)
 	}
 
 	if !exists {
 		_, err = postgresConn.Exec(fmt.Sprintf("CREATE DATABASE %s", DBName))
 		if err != nil {
-			fmt.Println("[INF] Database connection disabled.")
+			fmt.Fprintln(os.Stderr, "[INF] Database connection disabled.")
 			return db, fmt.Errorf("failed to create database: %w", err)
 		}
-		fmt.Printf("[INF] Database '%s' created successfully.\n", DBName)
+		fmt.Fprintf(os.Stderr, "[INF] Database '%s' created successfully.\n", DBName)
 	}
 
 	connStr := fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=disable",
@@ -72,18 +73,18 @@ func New(cfg *config.Database) (*DB, error) {
 
 	conn, err := sql.Open("postgres", connStr)
 	if err != nil {
-		fmt.Println("[INF] Database connection disabled.")
+		fmt.Fprintln(os.Stderr, "[INF] Database connection disabled.")
 		return db, fmt.Errorf("failed to connect to database: %w", err)
 	}
 
 	if err := conn.Ping(); err != nil {
 		conn.Close()
-		fmt.Println("[INF] Database connection disabled.")
+		fmt.Fprintln(os.Stderr, "[INF] Database connection disabled.")
 		return db, fmt.Errorf("failed to ping database: %w", err)
 	}
 
 	db.conn = conn
-	fmt.Println("[INF] Database connection active.")
+	fmt.Fprintln(os.Stderr, "[INF] Database connection active.")
 
 	if err := db.initSchema(); err != nil {
 		return db, fmt.Errorf("failed to initialize schema: %w", err)
@@ -286,4 +287,3 @@ func (db *DB) QueryAllSubdomains(status string) ([]SubdomainRecord, error) {
 
 	return records, nil
 }
-

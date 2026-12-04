@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
@@ -92,10 +92,10 @@ func (b *BufferOver) Run(ctx context.Context, domain string, s *session.Session)
 			parts := strings.Fields(subdomain)
 			for _, part := range parts {
 				hostname := strings.TrimSpace(strings.ToLower(part))
-				
+
 				if hostname != "" && strings.HasSuffix(hostname, "."+domain) && !seen[hostname] {
 					seen[hostname] = true
-					
+
 					select {
 					case results <- Result{Source: b.Name(), Value: hostname, Type: "subdomain"}:
 					case <-ctx.Done():

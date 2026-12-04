@@ -4,25 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
-
 type CertSpotter struct{}
-
 
 type CertSpotterObject struct {
 	ID       string   `json:"id"`
 	DNSNames []string `json:"dns_names"`
 }
 
-
 func (c *CertSpotter) Name() string {
 	return "certspotter"
 }
-
 
 func (c *CertSpotter) Run(ctx context.Context, domain string, s *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -30,10 +26,9 @@ func (c *CertSpotter) Run(ctx context.Context, domain string, s *session.Session
 	go func() {
 		defer close(results)
 
-		
+		maxPages := -1
 		if s.Keys.CertSpotter == "" {
-			results <- Result{Source: c.Name(), Error: fmt.Errorf("CertSpotter API key not configured")}
-			return
+			maxPages = 3
 		}
 
 		url := fmt.Sprintf("https://api.certspotter.com/v1/issuances?domain=%s&include_subdomains=true&expand=dns_names", domain)
@@ -44,14 +39,14 @@ func (c *CertSpotter) Run(ctx context.Context, domain string, s *session.Session
 		}
 
 		seen := make(map[string]bool)
-		c.processResults(response, domain, seen, results)
+		c.processResults(ctx, response, domain, seen, results)
 
 		if len(response) == 0 {
 			return
 		}
 
 		lastID := response[len(response)-1].ID
-		for {
+		for page := 1; maxPages < 0 || page < maxPages; page++ {
 			select {
 			case <-ctx.Done():
 				return
@@ -69,7 +64,7 @@ func (c *CertSpotter) Run(ctx context.Context, domain string, s *session.Session
 				break
 			}
 
-			c.processResults(response, domain, seen, results)
+			c.processResults(ctx, response, domain, seen, results)
 
 			lastID = response[len(response)-1].ID
 		}
@@ -84,7 +79,9 @@ func (c *CertSpotter) makeRequest(ctx context.Context, url string, s *session.Se
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	req.Header.Set("Authorization", "Bearer "+s.Keys.CertSpotter)
+	if s.Keys.CertSpotter != "" {
+		req.Header.Set("Authorization", "Bearer "+s.Keys.CertSpotter)
+	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
 	req.Header.Set("Accept", "application/json")
 
@@ -114,17 +111,18 @@ func (c *CertSpotter) makeRequest(ctx context.Context, url string, s *session.Se
 	return response, nil
 }
 
-func (c *CertSpotter) processResults(response []CertSpotterObject, domain string, seen map[string]bool, results chan<- Result) {
+func (c *CertSpotter) processResults(ctx context.Context, response []CertSpotterObject, domain string, seen map[string]bool, results chan<- Result) {
 	for _, cert := range response {
 		for _, dnsName := range cert.DNSNames {
-			hostname := strings.TrimSpace(strings.ToLower(dnsName))
-			
+			hostname := strings.TrimPrefix(strings.TrimSpace(strings.ToLower(dnsName)), "*.")
+
 			if hostname != "" && strings.HasSuffix(hostname, "."+domain) && !seen[hostname] {
 				seen[hostname] = true
-				
+
 				select {
 				case results <- Result{Source: c.Name(), Value: hostname, Type: "subdomain"}:
-				default:
+				case <-ctx.Done():
+					return
 				}
 			}
 		}

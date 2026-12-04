@@ -1,40 +1,57 @@
-# samoscout configuration file
-
 api_keys:
-  censys: ""
-  virustotal: ""
+  activedns: ""
   bevigil: ""
   bufferover: ""
   builtwith: ""
   c99: ""
+  censys: ""
   certspotter: ""
   chaos: ""
   chinaz: ""
+  circl: ""
   cloudflare: ""
+  crtname: ""
+  deepinfo: ""
   digitalyama: ""
+  dnsarchive: ""
   dnsdb: ""
   dnsdumpster: ""
   dnsrepo: ""
-  dnsarchive: ""
+  domainsproject: ""
   driftnet: ""
   fofa: ""
   fullhunt: ""
+  github: ""
   gitlab: ""
   hunter: ""
+  hunterio: ""
+  intelx: ""
   jsmon: ""
+  leakix: ""
+  merklemap: ""
   netlas: ""
+  onyphe: ""
+  otilabs: ""
+  profundis: ""
   pugrecon: ""
+  pulsedive: ""
   quake: ""
+  reconeer: ""
   redhuntlabs: ""
   robtex: ""
   rsecloud: ""
   securitytrails: ""
   shodan: ""
+  socradar: ""
   subdomaincenter: ""
+  subdomainradar: ""
   threatbook: ""
+  trickest: ""
   urlscan: ""
+  virustotal: ""
   whoisxmlapi: ""
   windvane: ""
+  zetalytics: ""
   zoomeyeapi: ""
 
 default_settings:
@@ -49,6 +66,7 @@ active_enumeration:
 llm_enumeration:
   enabled: false
   device: "auto"
+  python: ""
   num_predictions: 500
   max_recursion: 5
   max_tokens: 10
@@ -64,7 +82,7 @@ database:
   password: "postgres"
 
 elasticsearch:
-  enabled: true
+  enabled: false
   url: "http://127.0.0.1:9200"
   username: "elastic"
   password: ""

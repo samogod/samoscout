@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/samogod/samoscout/pkg/active"
+	"github.com/samogod/samoscout/pkg/deps"
 )
 
 type LLM struct {
@@ -18,6 +19,14 @@ type LLM struct {
 }
 
 func New(cfg *Config) (*LLM, error) {
+	if c := deps.CheckPython(cfg.Python, "--llm"); !c.OK {
+		return nil, fmt.Errorf("%s\n  fix: %s", c.Detail, c.Fix)
+	}
+	python, err := deps.PythonCommand(cfg.Python)
+	if err != nil {
+		return nil, err
+	}
+
 	if err := active.EnsurePureDns(cfg.Verbose); err != nil {
 		return nil, fmt.Errorf("puredns setup failed: %w", err)
 	}
@@ -28,7 +37,7 @@ func New(cfg *Config) (*LLM, error) {
 		return nil, fmt.Errorf("failed to download model: %w", err)
 	}
 
-	model, err := LoadModel(modelPath, tokenizerPath, cfg.Device)
+	model, err := LoadModel(modelPath, tokenizerPath, cfg.Device, python)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load model: %w", err)
 	}
@@ -53,7 +62,6 @@ func (l *LLM) Enumerate(
 	inputDomains []string,
 	apexDomain string,
 ) ([]string, error) {
-
 	subdomains := []string{}
 	for _, d := range inputDomains {
 		sub, ok := l.validator.ExtractSubdomain(d, apexDomain)
@@ -74,17 +82,17 @@ func (l *LLM) Enumerate(
 	allPredictions := make(map[string]bool)
 	currentDomains := inputDomains
 
-	fmt.Printf("[LLM] Starting predictions with %d seed domains\n", len(currentDomains))
+	fmt.Fprintf(os.Stderr, "[LLM] Starting predictions with %d seed domains\n", len(currentDomains))
 	if l.config.Verbose {
-		fmt.Printf("[DBG] [LLM] Max recursion: %d, Predictions per iteration: %d\n",
+		fmt.Fprintf(os.Stderr, "[DBG] [LLM] Max recursion: %d, Predictions per iteration: %d\n",
 			l.config.MaxRecursion, l.config.NumPredictions)
 	}
 
 	for i := 0; i < l.config.MaxRecursion; i++ {
 		if !l.config.Verbose {
-			fmt.Printf("[LLM] Iteration %d/%d ", i+1, l.config.MaxRecursion)
+			fmt.Fprintf(os.Stderr, "[LLM] Iteration %d/%d ", i+1, l.config.MaxRecursion)
 		} else {
-			fmt.Printf("[DBG] [LLM] === Iteration %d/%d ===\n", i+1, l.config.MaxRecursion)
+			fmt.Fprintf(os.Stderr, "[DBG] [LLM] === Iteration %d/%d ===\n", i+1, l.config.MaxRecursion)
 		}
 
 		select {
@@ -101,14 +109,14 @@ func (l *LLM) Enumerate(
 		}
 
 		if l.config.Verbose {
-			fmt.Printf("[DBG] [LLM] Generated %d predictions\n", len(predictions))
+			fmt.Fprintf(os.Stderr, "[DBG] [LLM] Generated %d predictions\n", len(predictions))
 		}
 
 		if len(predictions) == 0 {
 			if !l.config.Verbose {
-				fmt.Println("- no new predictions")
+				fmt.Fprintln(os.Stderr, "- no new predictions")
 			} else {
-				fmt.Println("[DBG] [LLM] No new predictions, stopping")
+				fmt.Fprintln(os.Stderr, "[DBG] [LLM] No new predictions, stopping")
 			}
 			break
 		}
@@ -120,9 +128,9 @@ func (l *LLM) Enumerate(
 
 		if len(resolved) == 0 {
 			if !l.config.Verbose {
-				fmt.Println()
+				fmt.Fprintln(os.Stderr)
 			} else {
-				fmt.Println("[DBG] [LLM] No resolved domains, stopping")
+				fmt.Fprintln(os.Stderr, "[DBG] [LLM] No resolved domains, stopping")
 			}
 			break
 		}
@@ -142,9 +150,9 @@ func (l *LLM) Enumerate(
 		result = append(result, d)
 	}
 
-	fmt.Printf("[LLM] Prediction complete: %d total new subdomains discovered\n", len(result))
+	fmt.Fprintf(os.Stderr, "[LLM] Prediction complete: %d total new subdomains discovered\n", len(result))
 	if l.config.Verbose {
-		fmt.Printf("[DBG] [LLM] Across %d iterations\n", l.config.MaxRecursion)
+		fmt.Fprintf(os.Stderr, "[DBG] [LLM] Across %d iterations\n", l.config.MaxRecursion)
 	}
 
 	return result, nil
@@ -179,7 +187,6 @@ func (l *LLM) runInference(
 	apex string,
 	blocked map[string]bool,
 ) ([]string, error) {
-
 	subs := []string{}
 	for _, d := range domains {
 		sub, ok := l.validator.ExtractSubdomain(d, apex)
@@ -201,7 +208,7 @@ func (l *LLM) runInference(
 	}
 
 	if l.config.Verbose {
-		fmt.Printf("[DBG] [LLM] Processing %d unique subdomains, %d blocked\n",
+		fmt.Fprintf(os.Stderr, "[DBG] [LLM] Processing %d unique subdomains, %d blocked\n",
 			len(subs), len(blockedList))
 	}
 

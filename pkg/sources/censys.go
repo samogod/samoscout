@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/samogod/samoscout/pkg/session"
 	"net/http"
 	"net/url"
-	"github.com/samogod/samoscout/pkg/session"
 	"strconv"
 	"strings"
 )
@@ -129,10 +129,10 @@ func (c *Censys) Run(ctx context.Context, domain string, s *session.Session) <-c
 			for _, hit := range censysResp.Result.Hits {
 				for _, name := range hit.Names {
 					hostname := strings.TrimSpace(strings.ToLower(name))
-					
+
 					if hostname != "" && strings.HasSuffix(hostname, "."+domain) && !seen[hostname] {
 						seen[hostname] = true
-						
+
 						select {
 						case results <- Result{Source: c.Name(), Value: hostname, Type: "subdomain"}:
 						case <-ctx.Done():

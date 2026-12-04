@@ -5,16 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/samogod/samoscout/pkg/session"
 	"net/http"
 	"regexp"
-	"github.com/samogod/samoscout/pkg/session"
 	"strings"
 	"time"
 )
 
-
 type Cloudflare struct{}
-
 
 type CloudflareAccountResponse struct {
 	Result []struct {
@@ -24,7 +22,6 @@ type CloudflareAccountResponse struct {
 	Success bool `json:"success"`
 }
 
-
 type CloudflareZoneResponse struct {
 	Result []struct {
 		ID   string `json:"id"`
@@ -33,16 +30,14 @@ type CloudflareZoneResponse struct {
 	Success bool `json:"success"`
 }
 
-
 type CloudflareCreateZoneRequest struct {
-	Name      string `json:"name"`
-	Account   struct {
+	Name    string `json:"name"`
+	Account struct {
 		ID string `json:"id"`
 	} `json:"account"`
 	JumpStart bool   `json:"jump_start"`
 	Type      string `json:"type"`
 }
-
 
 type CloudflareCreateZoneResponse struct {
 	Result struct {
@@ -50,7 +45,6 @@ type CloudflareCreateZoneResponse struct {
 	} `json:"result"`
 	Success bool `json:"success"`
 }
-
 
 type CloudflareDNSResponse struct {
 	Result []struct {
@@ -67,7 +61,6 @@ type CloudflareDNSResponse struct {
 	} `json:"result_info"`
 	Success bool `json:"success"`
 }
-
 
 func (cf *Cloudflare) Name() string {
 	return "cloudflare"
@@ -104,7 +97,7 @@ func (cf *Cloudflare) Run(ctx context.Context, domain string, s *session.Session
 
 func (cf *Cloudflare) getAccountID(ctx context.Context, s *session.Session) (string, error) {
 	url := "https://api.cloudflare.com/client/v4/accounts"
-	
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to create request: %w", err)
@@ -138,7 +131,7 @@ func (cf *Cloudflare) getAccountID(ctx context.Context, s *session.Session) (str
 
 func (cf *Cloudflare) getOrCreateZone(ctx context.Context, domain, accountID string, s *session.Session) (string, error) {
 	url := fmt.Sprintf("https://api.cloudflare.com/client/v4/zones?name=%s", domain)
-	
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", fmt.Errorf("failed to create request: %w", err)
@@ -224,7 +217,7 @@ func (cf *Cloudflare) listDNSRecords(ctx context.Context, zoneID, domain string,
 	seen := make(map[string]bool)
 	page := 1
 	perPage := 100
-	
+
 	firstResults := cf.fetchDNSPage(ctx, zoneID, page, perPage, s)
 	if firstResults == nil {
 		return
@@ -235,7 +228,7 @@ func (cf *Cloudflare) listDNSRecords(ctx context.Context, zoneID, domain string,
 			return
 		case <-time.After(5 * time.Second):
 		}
-		
+
 		firstResults = cf.fetchDNSPage(ctx, zoneID, page, perPage, s)
 		if firstResults == nil || len(firstResults.Result) == 0 {
 			return
@@ -245,7 +238,7 @@ func (cf *Cloudflare) listDNSRecords(ctx context.Context, zoneID, domain string,
 	cf.processDNSResults(firstResults, domain, seen, results)
 
 	totalPages := firstResults.ResultInfo.TotalPages
-	
+
 	for page = 2; page <= totalPages; page++ {
 		select {
 		case <-ctx.Done():
@@ -263,9 +256,9 @@ func (cf *Cloudflare) listDNSRecords(ctx context.Context, zoneID, domain string,
 }
 
 func (cf *Cloudflare) fetchDNSPage(ctx context.Context, zoneID string, page, perPage int, s *session.Session) *CloudflareDNSResponse {
-	url := fmt.Sprintf("https://api.cloudflare.com/client/v4/zones/%s/dns_records?page=%d&per_page=%d", 
+	url := fmt.Sprintf("https://api.cloudflare.com/client/v4/zones/%s/dns_records?page=%d&per_page=%d",
 		zoneID, page, perPage)
-	
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil
@@ -299,15 +292,15 @@ func (cf *Cloudflare) fetchDNSPage(ctx context.Context, zoneID string, page, per
 
 func (cf *Cloudflare) processDNSResults(dnsResp *CloudflareDNSResponse, domain string, seen map[string]bool, results chan<- Result) {
 	subdomainPattern := regexp.MustCompile(`[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?\.` + regexp.QuoteMeta(domain))
-	
+
 	for _, record := range dnsResp.Result {
 		matches := subdomainPattern.FindAllString(record.Name, -1)
 		for _, match := range matches {
 			subdomain := strings.TrimSpace(strings.ToLower(match))
-			
+
 			if subdomain != "" && subdomain != domain && !seen[subdomain] {
 				seen[subdomain] = true
-				
+
 				select {
 				case results <- Result{Source: cf.Name(), Value: subdomain, Type: "subdomain"}:
 				case <-time.After(100 * time.Millisecond):
@@ -315,15 +308,15 @@ func (cf *Cloudflare) processDNSResults(dnsResp *CloudflareDNSResponse, domain s
 				}
 			}
 		}
-		
+
 		if record.Type == "CNAME" {
 			matches = subdomainPattern.FindAllString(record.Content, -1)
 			for _, match := range matches {
 				subdomain := strings.TrimSpace(strings.ToLower(match))
-				
+
 				if subdomain != "" && subdomain != domain && !seen[subdomain] {
 					seen[subdomain] = true
-					
+
 					select {
 					case results <- Result{Source: cf.Name(), Value: subdomain, Type: "subdomain"}:
 					case <-time.After(100 * time.Millisecond):

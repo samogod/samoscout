@@ -4,14 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/samogod/samoscout/pkg/session"
 	"net/http"
 	"net/url"
-	"github.com/samogod/samoscout/pkg/session"
 	"strings"
 	"sync/atomic"
 	"time"
 )
-
 
 type URLScan struct{}
 
@@ -22,7 +21,6 @@ const (
 	maxPageRetries    = 3
 	backoffBase       = 2 * time.Second
 )
-
 
 type searchResponse struct {
 	Total   int `json:"total"`
@@ -36,11 +34,9 @@ type searchResponse struct {
 	} `json:"results"`
 }
 
-
 func (u *URLScan) Name() string {
 	return "urlscan"
 }
-
 
 func (u *URLScan) Run(ctx context.Context, domain string, s *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -48,48 +44,44 @@ func (u *URLScan) Run(ctx context.Context, domain string, s *session.Session) <-
 	go func() {
 		defer close(results)
 
-		
+		maxResults := urlscanMaxResults
 		if s.Keys.URLScan == "" {
-			results <- Result{Source: u.Name(), Error: fmt.Errorf("URLScan API key not configured")}
-			return
+			maxResults = urlscanPageSize
 		}
-
 
 		seen := make(map[string]bool)
 		var errors, resultCount atomic.Int32
 		totalFetched := 0
 
 		headers := map[string]string{
-			"accept":  "application/json",
-			"API-Key": s.Keys.URLScan,
+			"accept": "application/json",
+		}
+		if s.Keys.URLScan != "" {
+			headers["API-Key"] = s.Keys.URLScan
 		}
 
 		page := 0
-		for totalFetched < urlscanMaxResults {
+		for totalFetched < maxResults {
 			select {
 			case <-ctx.Done():
 				return
 			default:
 			}
 
-			
 			q := "domain:" + domain
 			apiURL := urlscanBaseURL + "search/?" +
 				"q=" + url.QueryEscape(q) +
 				"&size=" + url.QueryEscape(fmt.Sprintf("%d", urlscanPageSize))
-			
-			
+
 			if page > 0 {
 				offset := page * urlscanPageSize
 				apiURL += "&search_after=" + url.QueryEscape(fmt.Sprintf("%d", offset))
 			}
 
-
 			var resp *http.Response
 			var err error
 			backoff := backoffBase
 
-			
 			for attempt := 0; attempt <= maxPageRetries; attempt++ {
 				req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 				if reqErr != nil {
@@ -97,7 +89,6 @@ func (u *URLScan) Run(ctx context.Context, domain string, s *session.Session) <-
 					return
 				}
 
-				
 				req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
 				for key, value := range headers {
 					req.Header.Set(key, value)
@@ -116,7 +107,6 @@ func (u *URLScan) Run(ctx context.Context, domain string, s *session.Session) <-
 
 				resp.Body.Close()
 
-				
 				if resp.StatusCode == http.StatusTooManyRequests || (resp.StatusCode >= 500 && resp.StatusCode < 600) {
 					select {
 					case <-time.After(backoff):
@@ -127,7 +117,6 @@ func (u *URLScan) Run(ctx context.Context, domain string, s *session.Session) <-
 					}
 				}
 
-				
 				err = fmt.Errorf("URLScan API returned status %d", resp.StatusCode)
 				results <- Result{Source: u.Name(), Error: err}
 				errors.Add(1)
@@ -138,7 +127,6 @@ func (u *URLScan) Run(ctx context.Context, domain string, s *session.Session) <-
 				break
 			}
 
-			
 			var sr searchResponse
 			if err := json.NewDecoder(resp.Body).Decode(&sr); err != nil {
 				resp.Body.Close()
@@ -148,20 +136,17 @@ func (u *URLScan) Run(ctx context.Context, domain string, s *session.Session) <-
 			}
 			resp.Body.Close()
 
-			
 			if len(sr.Results) == 0 {
 				break
 			}
 
-			
 			for _, r := range sr.Results {
 				if totalFetched >= urlscanMaxResults {
 					break
 				}
 
 				host := strings.ToLower(strings.TrimSpace(r.Page.Domain))
-				
-				
+
 				if host == "" && r.Task.URL != "" {
 					if parsed, parseErr := url.Parse(r.Task.URL); parseErr == nil && parsed != nil {
 						host = strings.ToLower(parsed.Hostname())
@@ -172,15 +157,12 @@ func (u *URLScan) Run(ctx context.Context, domain string, s *session.Session) <-
 					continue
 				}
 
-				
 				host = strings.TrimPrefix(host, "www.")
 
-				
 				if !strings.HasSuffix(host, "."+domain) && host != domain {
 					continue
 				}
 
-				
 				if !seen[host] {
 					seen[host] = true
 					resultCount.Add(1)
@@ -194,8 +176,7 @@ func (u *URLScan) Run(ctx context.Context, domain string, s *session.Session) <-
 				}
 			}
 
-			
-			if len(sr.Results) < urlscanPageSize {
+			if len(sr.Results) < urlscanPageSize || s.Keys.URLScan == "" {
 				break
 			}
 

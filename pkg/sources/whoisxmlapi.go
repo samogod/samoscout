@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
-
 type WhoisXMLAPI struct{}
-
 
 type WhoisXMLAPIResponse struct {
 	Search string                    `json:"search"`
@@ -19,7 +17,7 @@ type WhoisXMLAPIResponse struct {
 }
 
 type WhoisXMLAPIResponseResult struct {
-	Count   int                      `json:"count"`
+	Count   int                         `json:"count"`
 	Records []WhoisXMLAPIResponseRecord `json:"records"`
 }
 
@@ -29,11 +27,9 @@ type WhoisXMLAPIResponseRecord struct {
 	LastSeen  int    `json:"lastSeen"`
 }
 
-
 func (w *WhoisXMLAPI) Name() string {
 	return "whoisxmlapi"
 }
-
 
 func (w *WhoisXMLAPI) Run(ctx context.Context, domain string, session *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -41,7 +37,6 @@ func (w *WhoisXMLAPI) Run(ctx context.Context, domain string, session *session.S
 	go func() {
 		defer close(results)
 
-		
 		if session.Keys.WhoisXMLAPI == "" {
 			results <- Result{Source: w.Name(), Error: fmt.Errorf("WhoisXMLAPI API key not configured")}
 			return
@@ -49,7 +44,7 @@ func (w *WhoisXMLAPI) Run(ctx context.Context, domain string, session *session.S
 
 		seen := make(map[string]bool)
 		apiURL := fmt.Sprintf("https://subdomains.whoisxmlapi.com/api/v1?apiKey=%s&domainName=%s", session.Keys.WhoisXMLAPI, domain)
-		
+
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 		if err != nil {
 			results <- Result{Source: w.Name(), Error: fmt.Errorf("failed to create request: %w", err)}
@@ -86,10 +81,9 @@ func (w *WhoisXMLAPI) Run(ctx context.Context, domain string, session *session.S
 			return
 		}
 
-		
 		for _, record := range response.Result.Records {
 			hostname := strings.TrimSpace(strings.ToLower(record.Domain))
-			
+
 			if hostname != "" && !seen[hostname] {
 				seen[hostname] = true
 

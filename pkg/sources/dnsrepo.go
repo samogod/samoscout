@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/samogod/samoscout/pkg/session"
 	"io"
 	"net/http"
-	"github.com/samogod/samoscout/pkg/session"
 	"strings"
 )
 

@@ -7,9 +7,6 @@ import (
 	"runtime"
 )
 
-// windows: C:\Users\{user}\AppData\Roaming\samoscout
-// macOS: ~/Library/Application Support/samoscout
-// linux: ~/.config/samoscout
 func GetConfigDir() string {
 	var configDir string
 
@@ -47,9 +44,6 @@ func GetConfigDir() string {
 	return configDir
 }
 
-// windows: C:\Users\{user}\AppData\Local\samoscout
-// macOS: ~/Library/Caches/samoscout
-// linux: ~/.cache/samoscout
 func GetCacheDir() string {
 	var cacheDir string
 
@@ -94,4 +88,3 @@ func GetDefaultConfigPath() string {
 func GetLLMCacheDir() string {
 	return filepath.Join(GetCacheDir(), "llm")
 }
-

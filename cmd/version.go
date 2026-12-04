@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	Version   = "1.0.0"
-	BuildDate = "2025-10-30"
+	Version   = "1.1.0"
+	BuildDate = "2026-12-05"
 	Author    = "samogod"
 )
 

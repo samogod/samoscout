@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/samogod/samoscout/pkg/session"
 	"io"
 	"net/http"
-	"github.com/samogod/samoscout/pkg/session"
 	"strings"
 )
 
@@ -95,13 +95,11 @@ func (r *Racent) Run(ctx context.Context, domain string, s *session.Session) <-c
 	return results
 }
 
-// isValidHostname validates a hostname
 func (r *Racent) isValidHostname(hostname string) bool {
 	if len(hostname) == 0 || len(hostname) > 253 {
 		return false
 	}
 
-	// Check for leading or trailing dots
 	if strings.HasPrefix(hostname, ".") || strings.HasSuffix(hostname, ".") {
 		return false
 	}
@@ -110,12 +108,10 @@ func (r *Racent) isValidHostname(hostname string) bool {
 		return false
 	}
 
-	// Must contain at least one dot
 	if !strings.Contains(hostname, ".") {
 		return false
 	}
 
-	// Check for valid characters
 	for _, char := range hostname {
 		if !((char >= 'a' && char <= 'z') ||
 			(char >= '0' && char <= '9') ||
@@ -124,7 +120,6 @@ func (r *Racent) isValidHostname(hostname string) bool {
 		}
 	}
 
-	// Check for leading or trailing hyphens
 	if strings.HasPrefix(hostname, "-") || strings.HasSuffix(hostname, "-") {
 		return false
 	}

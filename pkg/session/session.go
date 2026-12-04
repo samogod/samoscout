@@ -2,9 +2,9 @@ package session
 
 import (
 	"fmt"
+	"github.com/samogod/samoscout/pkg/config"
 	"io"
 	"net/http"
-	"github.com/samogod/samoscout/pkg/config"
 	"strings"
 	"time"
 )
@@ -96,7 +96,7 @@ func New(cfg *config.Config) (*Session, error) {
 	}
 
 	client := &http.Client{
-		Timeout:   time.Duration(cfg.DefaultSettings.Timeout*3) * time.Second,
+		Timeout:   time.Duration(cfg.DefaultSettings.Timeout*6) * time.Second,
 		Transport: transport,
 	}
 

@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
@@ -69,7 +69,6 @@ func (s *SubdomainCenter) Run(ctx context.Context, domain string, sess *session.
 			return
 		}
 
-		// Process subdomains
 		for _, subdomain := range response {
 			hostname := strings.TrimSpace(strings.ToLower(subdomain))
 

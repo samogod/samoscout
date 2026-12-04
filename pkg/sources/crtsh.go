@@ -5,28 +5,23 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 
-	
 	_ "github.com/lib/pq"
 )
 
-
 type Crtsh struct{}
-
 
 type CrtshResult struct {
 	ID        int    `json:"id"`
 	NameValue string `json:"name_value"`
 }
 
-
 func (c *Crtsh) Name() string {
 	return "crtsh"
 }
-
 
 func (c *Crtsh) Run(ctx context.Context, domain string, s *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -34,32 +29,25 @@ func (c *Crtsh) Run(ctx context.Context, domain string, s *session.Session) <-ch
 	go func() {
 		defer close(results)
 
-		
 		count := c.getSubdomainsFromSQL(ctx, domain, results)
 		if count > 0 {
-			
 			return
 		}
 
-		
 		c.getSubdomainsFromHTTP(ctx, domain, s, results)
 	}()
 
 	return results
 }
 
-
 func (c *Crtsh) getSubdomainsFromSQL(ctx context.Context, domain string, results chan<- Result) int {
-	
 	db, err := sql.Open("postgres", "host=crt.sh user=guest dbname=certwatch sslmode=disable binary_parameters=yes")
 	if err != nil {
-		
 		return 0
 	}
 	defer db.Close()
 
-	
-	limitClause := "LIMIT 10000" 
+	limitClause := "LIMIT 10000"
 	query := fmt.Sprintf(`WITH ci AS (
 				SELECT min(sub.CERTIFICATE_ID) ID,
 					min(sub.ISSUER_CA_ID) ISSUER_CA_ID,
@@ -89,7 +77,6 @@ func (c *Crtsh) getSubdomainsFromSQL(ctx context.Context, domain string, results
 
 	rows, err := db.QueryContext(ctx, query, domain)
 	if err != nil {
-		
 		return 0
 	}
 	defer rows.Close()
@@ -101,7 +88,6 @@ func (c *Crtsh) getSubdomainsFromSQL(ctx context.Context, domain string, results
 	var count int
 	seen := make(map[string]bool)
 
-	
 	for rows.Next() {
 		var data string
 		err := rows.Scan(&data)
@@ -110,13 +96,13 @@ func (c *Crtsh) getSubdomainsFromSQL(ctx context.Context, domain string, results
 		}
 
 		count++
-		
+
 		subdomains := strings.Split(data, "\n")
 		for _, subdomain := range subdomains {
 			cleanSub := c.extractSubdomain(subdomain, domain)
 			if cleanSub != "" && !seen[cleanSub] {
 				seen[cleanSub] = true
-				
+
 				select {
 				case results <- Result{Source: c.Name(), Value: cleanSub, Type: "subdomain"}:
 				case <-ctx.Done():
@@ -129,9 +115,7 @@ func (c *Crtsh) getSubdomainsFromSQL(ctx context.Context, domain string, results
 	return count
 }
 
-
 func (c *Crtsh) getSubdomainsFromHTTP(ctx context.Context, domain string, s *session.Session, results chan<- Result) {
-	
 	url := fmt.Sprintf("https://crt.sh/?q=%%25.%s&output=json", domain)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -139,7 +123,6 @@ func (c *Crtsh) getSubdomainsFromHTTP(ctx context.Context, domain string, s *ses
 		return
 	}
 
-	
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
 	req.Header.Set("Accept", "application/json")
 
@@ -155,17 +138,14 @@ func (c *Crtsh) getSubdomainsFromHTTP(ctx context.Context, domain string, s *ses
 		return
 	}
 
-	
 	var crtResults []CrtshResult
 	if err := json.NewDecoder(resp.Body).Decode(&crtResults); err != nil {
 		results <- Result{Source: c.Name(), Error: fmt.Errorf("failed to decode JSON: %w", err)}
 		return
 	}
 
-	
 	seen := make(map[string]bool)
 	for _, crtResult := range crtResults {
-		
 		subdomains := strings.Split(crtResult.NameValue, "\n")
 		for _, subdomain := range subdomains {
 			cleanSub := c.extractSubdomain(subdomain, domain)
@@ -182,35 +162,28 @@ func (c *Crtsh) getSubdomainsFromHTTP(ctx context.Context, domain string, s *ses
 	}
 }
 
-
 func (c *Crtsh) extractSubdomain(raw, domain string) string {
-	
 	subdomain := strings.TrimSpace(raw)
 	subdomain = strings.ToLower(subdomain)
-	
-	
+
 	subdomain = strings.TrimPrefix(subdomain, "*.")
-	
-	
+
 	if subdomain == "" || subdomain == domain || !c.isValidSubdomain(subdomain) {
 		return ""
 	}
-	
-	
+
 	if !strings.HasSuffix(subdomain, "."+domain) {
 		return ""
 	}
-	
+
 	return subdomain
 }
-
 
 func (c *Crtsh) isValidSubdomain(subdomain string) bool {
 	if len(subdomain) == 0 || len(subdomain) > 253 {
 		return false
 	}
 
-	
 	if strings.HasPrefix(subdomain, ".") || strings.HasSuffix(subdomain, ".") {
 		return false
 	}
@@ -219,7 +192,6 @@ func (c *Crtsh) isValidSubdomain(subdomain string) bool {
 		return false
 	}
 
-	
 	if !strings.Contains(subdomain, ".") {
 		return false
 	}

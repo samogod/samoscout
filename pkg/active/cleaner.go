@@ -14,17 +14,17 @@ type WordlistCleaner struct {
 
 func NewWordlistCleaner() *WordlistCleaner {
 	patterns := []string{
-		`[\!(,%]`,                              // ignore noisy characters
-		`.{100,}`,                              // ignore lines with more than 100 characters (overly specific)
-		`[0-9]{4,}`,                            // ignore lines with 4 or more consecutive digits (likely an id)
-		`[0-9]{3,}$`,                           // ignore lines where the last 3 or more characters are digits (likely an id)
-		`[a-z0-9]{32}`,                         // likely MD5 hash or similar
-		`[0-9]+[A-Z0-9]{5,}`,                   // number followed by 5 or more numbers and uppercase letters (almost all noise)
-		`\/.*\/.*\/.*\/.*\/.*\/.*\/`,           // ignore lines more than 6 directories deep (overly specific)
-		`\w{8}-\w{4}-\w{4}-\w{4}-\w{12}`,       // ignore UUIDs
-		`[0-9]+[a-zA-Z]+[0-9]+[a-zA-Z]+[0-9]+`, // ignore multiple numbers and letters mixed together (likely noise)
-		`\.(png|jpg|jpeg|gif|svg|bmp|ttf|avif|wav|mp4|aac|ajax|css|all)$`, // ignore low value filetypes
-		`^$`, // ignores blank lines
+		`[\!(,%]`,
+		`.{100,}`,
+		`[0-9]{4,}`,
+		`[0-9]{3,}$`,
+		`[a-z0-9]{32}`,
+		`[0-9]+[A-Z0-9]{5,}`,
+		`\/.*\/.*\/.*\/.*\/.*\/.*\/`,
+		`\w{8}-\w{4}-\w{4}-\w{4}-\w{12}`,
+		`[0-9]+[a-zA-Z]+[0-9]+[a-zA-Z]+[0-9]+`,
+		`\.(png|jpg|jpeg|gif|svg|bmp|ttf|avif|wav|mp4|aac|ajax|css|all)$`,
+		`^$`,
 	}
 
 	var regexes []*regexp.Regexp
@@ -127,7 +127,7 @@ func CleanAndSaveWordlist(inputFile, outputFile string, verbose bool) error {
 	cleaner := NewWordlistCleaner()
 
 	if verbose {
-		fmt.Printf("[DBG] cleaning wordlist: %s\n", inputFile)
+		fmt.Fprintf(os.Stderr, "[DBG] cleaning wordlist: %s\n", inputFile)
 	}
 
 	originalSize, newSize, err := cleaner.CleanWordlistFile(inputFile, outputFile)
@@ -138,7 +138,7 @@ func CleanAndSaveWordlist(inputFile, outputFile string, verbose bool) error {
 	removed := originalSize - newSize
 
 	if verbose {
-		fmt.Printf("[DBG] removed %d lines, wordlist now has %d lines\n", removed, newSize)
+		fmt.Fprintf(os.Stderr, "[DBG] removed %d lines, wordlist now has %d lines\n", removed, newSize)
 	}
 
 	return nil

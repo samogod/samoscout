@@ -5,26 +5,22 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
-
 type Windvane struct{}
-
 
 type windvaneRequest struct {
 	Domain      string      `json:"domain"`
 	PageRequest pageRequest `json:"page_request"`
 }
 
-
 type pageRequest struct {
 	Page  int `json:"page"`
 	Count int `json:"count"`
 }
-
 
 type windvaneResponse struct {
 	Code       int    `json:"code"`
@@ -34,19 +30,16 @@ type windvaneResponse struct {
 	Version    string `json:"version"`
 }
 
-
 type data struct {
-	List         []subdomain    `json:"list"`
-	PageResponse pageResponse   `json:"page_response"`
+	List         []subdomain  `json:"list"`
+	PageResponse pageResponse `json:"page_response"`
 }
-
 
 type subdomain struct {
 	LastUpdatedAt string `json:"last_updated_at"`
 	Domain        string `json:"domain"`
 	UUID          string `json:"uuid"`
 }
-
 
 type pageResponse struct {
 	Total     string `json:"total"`
@@ -55,16 +48,14 @@ type pageResponse struct {
 }
 
 const (
-	windvaneBaseURL = "https://windvane.lichoin.com/trpc.backendhub.public.WindvaneService"
-	windvanePageSize = 1000
+	windvaneBaseURL    = "https://windvane.lichoin.com/trpc.backendhub.public.WindvaneService"
+	windvanePageSize   = 1000
 	windvaneMaxResults = 50000
 )
-
 
 func (w *Windvane) Name() string {
 	return "windvane"
 }
-
 
 func (w *Windvane) Run(ctx context.Context, domain string, s *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -72,12 +63,10 @@ func (w *Windvane) Run(ctx context.Context, domain string, s *session.Session) <
 	go func() {
 		defer close(results)
 
-		
 		if s.Keys.Windvane == "" {
 			results <- Result{Source: w.Name(), Error: fmt.Errorf("Windvane API key not configured")}
 			return
 		}
-
 
 		seen := make(map[string]bool)
 		page := 1
@@ -91,7 +80,6 @@ func (w *Windvane) Run(ctx context.Context, domain string, s *session.Session) <
 			default:
 			}
 
-			
 			requestBody := windvaneRequest{
 				Domain: domain,
 				PageRequest: pageRequest{
@@ -114,7 +102,6 @@ func (w *Windvane) Run(ctx context.Context, domain string, s *session.Session) <
 				return
 			}
 
-			
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("X-Api-Key", s.Keys.Windvane)
 			req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
@@ -131,7 +118,6 @@ func (w *Windvane) Run(ctx context.Context, domain string, s *session.Session) <
 				return
 			}
 
-			
 			var windvaneResp windvaneResponse
 			if err := json.NewDecoder(resp.Body).Decode(&windvaneResp); err != nil {
 				resp.Body.Close()
@@ -140,26 +126,22 @@ func (w *Windvane) Run(ctx context.Context, domain string, s *session.Session) <
 			}
 			resp.Body.Close()
 
-			
 			if windvaneResp.Code != 0 {
 				results <- Result{Source: w.Name(), Error: fmt.Errorf("API error %d: %s", windvaneResp.Code, windvaneResp.Msg)}
 				return
 			}
 
-			
 			if windvaneResp.Data == nil || len(windvaneResp.Data.List) == 0 {
 				break
 			}
 
-			
 			for _, sub := range windvaneResp.Data.List {
 				hostname := strings.TrimSpace(strings.ToLower(sub.Domain))
-				
+
 				if hostname == "" {
 					continue
 				}
 
-				
 				if !seen[hostname] {
 					seen[hostname] = true
 					totalFetched++
@@ -172,12 +154,10 @@ func (w *Windvane) Run(ctx context.Context, domain string, s *session.Session) <
 				}
 			}
 
-			
 			if len(windvaneResp.Data.List) < windvanePageSize {
 				break
 			}
 
-			
 			if page >= maxPages {
 				break
 			}

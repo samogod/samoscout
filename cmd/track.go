@@ -2,8 +2,8 @@ package cmd
 
 import (
 	"fmt"
-	"os"
 	"github.com/samogod/samoscout/pkg/orchestrator"
+	"os"
 	"strings"
 	"text/tabwriter"
 

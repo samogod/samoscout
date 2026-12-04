@@ -2,13 +2,14 @@ package active
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sync"
 )
 
 func RunDeepEnumeration(resolvedSubdomains []string, outputDir, domain string, verbose bool) ([]string, error) {
 	if verbose {
-		fmt.Println("[DBG] starting deep level enumeration...")
+		fmt.Fprintln(os.Stderr, "[DBG] starting deep level enumeration...")
 	}
 
 	finalSubsFile := filepath.Join(outputDir, "final_subdomains.txt")
@@ -17,7 +18,7 @@ func RunDeepEnumeration(resolvedSubdomains []string, outputDir, domain string, v
 	}
 
 	if verbose {
-		fmt.Printf("[DBG] running parallel dsieve (f3, f4, f5) on %d subdomains...\n", len(resolvedSubdomains))
+		fmt.Fprintf(os.Stderr, "[DBG] running parallel dsieve (f3, f4, f5) on %d subdomains...\n", len(resolvedSubdomains))
 	}
 
 	type dsieveResult struct {
@@ -53,7 +54,7 @@ func RunDeepEnumeration(resolvedSubdomains []string, outputDir, domain string, v
 			}
 
 			if verbose && err == nil {
-				fmt.Printf("[DBG] dsieve f%s: generated %d subdomains\n", factor, len(subs))
+				fmt.Fprintf(os.Stderr, "[DBG] dsieve f%s: generated %d subdomains\n", factor, len(subs))
 			}
 		}(f.factor, f.level)
 	}
@@ -79,10 +80,10 @@ func RunDeepEnumeration(resolvedSubdomains []string, outputDir, domain string, v
 		}
 	}
 
-	fmt.Printf("[DEEP] Dsieve generated: f3=%d, f4=%d, f5=%d subdomains\n", len(f3), len(f4), len(f5))
+	fmt.Fprintf(os.Stderr, "[DEEP] Dsieve generated: f3=%d, f4=%d, f5=%d subdomains\n", len(f3), len(f4), len(f5))
 
 	if verbose {
-		fmt.Println("[DBG] downloading and merging Trickest wordlists...")
+		fmt.Fprintln(os.Stderr, "[DBG] downloading and merging Trickest wordlists...")
 	}
 
 	level2, level3, level4plus, err := DownloadAndMergeTrickestWordlists(outputDir, verbose)
@@ -94,39 +95,39 @@ func RunDeepEnumeration(resolvedSubdomains []string, outputDir, domain string, v
 	trustedResolverFile := filepath.Join(outputDir, "resolvers_trusted.txt")
 
 	if verbose {
-		fmt.Println("[DBG] running puredns bruteforce (3 levels)...")
+		fmt.Fprintln(os.Stderr, "[DBG] running puredns bruteforce (3 levels)...")
 	}
 
-	fmt.Println("[DEEP] Starting bruteforce with level2 wordlist...")
+	fmt.Fprintln(os.Stderr, "[DEEP] Starting bruteforce with level2 wordlist...")
 	resolvedF3, err := RunPurednsBruteforce(level2, f3, normalResolverFile, trustedResolverFile, outputDir, domain, verbose)
 	if err != nil {
 		return nil, fmt.Errorf("bruteforce f3 failed: %w", err)
 	}
-	fmt.Printf("[DEEP] Level2 bruteforce: %d/%d resolved\n", len(resolvedF3), len(f3))
+	fmt.Fprintf(os.Stderr, "[DEEP] Level2 bruteforce: %d/%d resolved\n", len(resolvedF3), len(f3))
 
 	outputF3File := filepath.Join(outputDir, "deep_f3_resolved.txt")
 	if err := writeSubdomainsToFile(resolvedF3, outputF3File); err != nil {
 		return nil, fmt.Errorf("failed to write f3 results: %w", err)
 	}
 
-	fmt.Println("[DEEP] Starting bruteforce with level3 wordlist...")
+	fmt.Fprintln(os.Stderr, "[DEEP] Starting bruteforce with level3 wordlist...")
 	resolvedF4, err := RunPurednsBruteforce(level3, f4, normalResolverFile, trustedResolverFile, outputDir, domain, verbose)
 	if err != nil {
 		return nil, fmt.Errorf("bruteforce f4 failed: %w", err)
 	}
-	fmt.Printf("[DEEP] Level3 bruteforce: %d/%d resolved\n", len(resolvedF4), len(f4))
+	fmt.Fprintf(os.Stderr, "[DEEP] Level3 bruteforce: %d/%d resolved\n", len(resolvedF4), len(f4))
 
 	outputF4File := filepath.Join(outputDir, "deep_f4_resolved.txt")
 	if err := writeSubdomainsToFile(resolvedF4, outputF4File); err != nil {
 		return nil, fmt.Errorf("failed to write f4 results: %w", err)
 	}
 
-	fmt.Println("[DEEP] Starting bruteforce with level4plus wordlist...")
+	fmt.Fprintln(os.Stderr, "[DEEP] Starting bruteforce with level4plus wordlist...")
 	resolvedF5, err := RunPurednsBruteforce(level4plus, f5, normalResolverFile, trustedResolverFile, outputDir, domain, verbose)
 	if err != nil {
 		return nil, fmt.Errorf("bruteforce f5 failed: %w", err)
 	}
-	fmt.Printf("[DEEP] Level4plus bruteforce: %d/%d resolved\n", len(resolvedF5), len(f5))
+	fmt.Fprintf(os.Stderr, "[DEEP] Level4plus bruteforce: %d/%d resolved\n", len(resolvedF5), len(f5))
 
 	outputF5File := filepath.Join(outputDir, "deep_f5_resolved.txt")
 	if err := writeSubdomainsToFile(resolvedF5, outputF5File); err != nil {
@@ -136,7 +137,7 @@ func RunDeepEnumeration(resolvedSubdomains []string, outputDir, domain string, v
 	allDeepSubdomains := MergeAndDeduplicate(resolvedF3, resolvedF4, resolvedF5)
 
 	if verbose {
-		fmt.Printf("[DBG] deep enumeration complete: %d total unique subdomains\n", len(allDeepSubdomains))
+		fmt.Fprintf(os.Stderr, "[DBG] deep enumeration complete: %d total unique subdomains\n", len(allDeepSubdomains))
 	}
 
 	return allDeepSubdomains, nil

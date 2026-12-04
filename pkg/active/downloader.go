@@ -135,7 +135,7 @@ func MergeWordlistFiles(file1, file2, outputFile string) error {
 
 func DownloadAndMergeTrickestWordlists(outputDir string, verbose bool) (level2, level3, level4plus string, err error) {
 	if verbose {
-		fmt.Println("[DBG] downloading Trickest wordlists...")
+		fmt.Fprintln(os.Stderr, "[DBG] downloading Trickest wordlists...")
 	}
 
 	invLevel2 := filepath.Join(outputDir, "trickest_inventory_level2.txt")
@@ -160,7 +160,7 @@ func DownloadAndMergeTrickestWordlists(outputDir string, verbose bool) (level2, 
 
 	for _, dl := range downloads {
 		if verbose {
-			fmt.Printf("[DBG] downloading %s...\n", dl.name)
+			fmt.Fprintf(os.Stderr, "[DBG] downloading %s...\n", dl.name)
 		}
 		if err := DownloadTrickestWordlist(dl.url, dl.path); err != nil {
 			return "", "", "", fmt.Errorf("failed to download %s: %w", dl.name, err)
@@ -172,7 +172,7 @@ func DownloadAndMergeTrickestWordlists(outputDir string, verbose bool) (level2, 
 	level4plus = filepath.Join(outputDir, "trickest_level4plus_merged.txt")
 
 	if verbose {
-		fmt.Println("[DBG] merging wordlists...")
+		fmt.Fprintln(os.Stderr, "[DBG] merging wordlists...")
 	}
 
 	if err := MergeWordlistFiles(invLevel2, cloudLevel2, level2); err != nil {
@@ -186,7 +186,7 @@ func DownloadAndMergeTrickestWordlists(outputDir string, verbose bool) (level2, 
 	}
 
 	if verbose {
-		fmt.Println("[DBG] wordlist merge complete")
+		fmt.Fprintln(os.Stderr, "[DBG] wordlist merge complete")
 	}
 
 	return level2, level3, level4plus, nil

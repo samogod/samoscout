@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
@@ -21,7 +21,7 @@ type ZoomEyeAPIResponse struct {
 }
 
 func (z *ZoomEyeAPI) Name() string {
-	return "zoomeye"
+	return "zoomeyeapi"
 }
 
 func (z *ZoomEyeAPI) Run(ctx context.Context, domain string, session *session.Session) <-chan Result {

@@ -5,17 +5,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/samogod/samoscout/pkg/session"
 	"net/http"
 	"net/url"
 	"regexp"
-	"github.com/samogod/samoscout/pkg/session"
 	"strings"
 	"sync"
 )
 
-
 type GitLab struct{}
-
 
 type GitLabItem struct {
 	Data      string `json:"data"`
@@ -24,11 +22,9 @@ type GitLabItem struct {
 	Ref       string `json:"ref"`
 }
 
-
 func (g *GitLab) Name() string {
 	return "gitlab"
 }
-
 
 func (g *GitLab) Run(ctx context.Context, domain string, s *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -36,25 +32,20 @@ func (g *GitLab) Run(ctx context.Context, domain string, s *session.Session) <-c
 	go func() {
 		defer close(results)
 
-		
 		if s.Keys.GitLab == "" {
 			results <- Result{Source: g.Name(), Error: fmt.Errorf("GitLab API key not configured")}
 			return
 		}
 
-		
 		domainRegex := g.createDomainRegexp(domain)
 
-		
 		searchURL := fmt.Sprintf("https://gitlab.com/api/v4/search?scope=blobs&search=%s&per_page=100", domain)
-		
-		
+
 		g.enumerate(ctx, searchURL, domainRegex, s, results)
 	}()
 
 	return results
 }
-
 
 func (g *GitLab) enumerate(ctx context.Context, searchURL string, domainRegex *regexp.Regexp, s *session.Session, results chan<- Result) {
 	select {
@@ -69,7 +60,6 @@ func (g *GitLab) enumerate(ctx context.Context, searchURL string, domainRegex *r
 		return
 	}
 
-	
 	req.Header.Set("PRIVATE-TOKEN", s.Keys.GitLab)
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
 	req.Header.Set("Accept", "application/json")
@@ -96,14 +86,12 @@ func (g *GitLab) enumerate(ctx context.Context, searchURL string, domainRegex *r
 		return
 	}
 
-	
 	var items []GitLabItem
 	if err := json.NewDecoder(resp.Body).Decode(&items); err != nil {
 		results <- Result{Source: g.Name(), Error: fmt.Errorf("failed to decode GitLab search JSON: %w", err)}
 		return
 	}
 
-	
 	var wg sync.WaitGroup
 	seen := sync.Map{}
 
@@ -115,44 +103,37 @@ func (g *GitLab) enumerate(ctx context.Context, searchURL string, domainRegex *r
 		}(item)
 	}
 
-	
 	g.processNextPage(ctx, resp, domainRegex, s, results)
 
-	
 	wg.Wait()
 }
 
-
 func (g *GitLab) processFile(ctx context.Context, item GitLabItem, domainRegex *regexp.Regexp, s *session.Session, results chan<- Result, seen *sync.Map) {
-	
-	fileURL := fmt.Sprintf("https://gitlab.com/api/v4/projects/%d/repository/files/%s/raw?ref=%s", 
+	fileURL := fmt.Sprintf("https://gitlab.com/api/v4/projects/%d/repository/files/%s/raw?ref=%s",
 		item.ProjectId, url.QueryEscape(item.Path), item.Ref)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fileURL, nil)
 	if err != nil {
-		return 
+		return
 	}
 
-	
 	req.Header.Set("PRIVATE-TOKEN", s.Keys.GitLab)
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
 
 	resp, err := s.Client.Do(req)
 	if err != nil {
-		return 
+		return
 	}
 	defer resp.Body.Close()
 
-	
 	if resp.StatusCode == http.StatusNotFound {
 		return
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return 
+		return
 	}
 
-	
 	scanner := bufio.NewScanner(resp.Body)
 	for scanner.Scan() {
 		select {
@@ -166,12 +147,10 @@ func (g *GitLab) processFile(ctx context.Context, item GitLabItem, domainRegex *
 			continue
 		}
 
-		
 		matches := domainRegex.FindAllString(line, -1)
 		for _, match := range matches {
 			hostname := strings.TrimSpace(strings.ToLower(match))
-			
-			
+
 			if hostname != "" && g.isValidSubdomain(hostname) {
 				if _, exists := seen.LoadOrStore(hostname, true); !exists {
 					select {
@@ -185,27 +164,21 @@ func (g *GitLab) processFile(ctx context.Context, item GitLabItem, domainRegex *
 	}
 }
 
-
 func (g *GitLab) processNextPage(ctx context.Context, resp *http.Response, domainRegex *regexp.Regexp, s *session.Session, results chan<- Result) {
-	
 	linkHeader := resp.Header.Get("Link")
 	if linkHeader == "" {
 		return
 	}
 
-	
 	links := strings.Split(linkHeader, ",")
 	for _, link := range links {
 		if strings.Contains(link, `rel="next"`) {
-			
 			start := strings.Index(link, "<")
 			end := strings.Index(link, ">")
 			if start != -1 && end != -1 && end > start {
 				nextURL := link[start+1 : end]
-				
-				
+
 				if decodedURL, err := url.QueryUnescape(nextURL); err == nil {
-					
 					g.enumerate(ctx, decodedURL, domainRegex, s, results)
 				}
 			}
@@ -214,24 +187,19 @@ func (g *GitLab) processNextPage(ctx context.Context, resp *http.Response, domai
 	}
 }
 
-
 func (g *GitLab) createDomainRegexp(domain string) *regexp.Regexp {
-	
 	escapedDomain := strings.ReplaceAll(domain, ".", "\\.")
-	
-	
+
 	pattern := fmt.Sprintf(`(\w[a-zA-Z0-9][a-zA-Z0-9\-\.]*%s)`, escapedDomain)
-	
+
 	return regexp.MustCompile(pattern)
 }
-
 
 func (g *GitLab) isValidSubdomain(subdomain string) bool {
 	if len(subdomain) == 0 || len(subdomain) > 253 {
 		return false
 	}
 
-	
 	if strings.HasPrefix(subdomain, ".") || strings.HasSuffix(subdomain, ".") {
 		return false
 	}
@@ -240,7 +208,6 @@ func (g *GitLab) isValidSubdomain(subdomain string) bool {
 		return false
 	}
 
-	
 	if !strings.Contains(subdomain, ".") {
 		return false
 	}

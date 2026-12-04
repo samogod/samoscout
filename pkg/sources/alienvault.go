@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
@@ -65,10 +65,10 @@ func (a *AlienVault) Run(ctx context.Context, domain string, s *session.Session)
 		seen := make(map[string]bool)
 		for _, record := range alienvaultResp.PassiveDNS {
 			hostname := strings.TrimSpace(strings.ToLower(record.Hostname))
-			
+
 			if hostname != "" && strings.HasSuffix(hostname, "."+domain) && !seen[hostname] {
 				seen[hostname] = true
-				
+
 				select {
 				case results <- Result{Source: a.Name(), Value: hostname, Type: "subdomain"}:
 				case <-ctx.Done():

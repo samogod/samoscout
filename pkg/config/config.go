@@ -21,7 +21,9 @@ type Config struct {
 	ActiveEnumeration ActiveEnumeration `yaml:"active_enumeration"`
 	LLMEnumeration    LLMEnumeration    `yaml:"llm_enumeration"`
 	Database          Database          `yaml:"database"`
-    Elasticsearch     Elasticsearch     `yaml:"elasticsearch"`
+	Elasticsearch     Elasticsearch     `yaml:"elasticsearch"`
+
+	Path string `yaml:"-"`
 }
 
 type APIKeys struct {
@@ -61,6 +63,37 @@ type APIKeys struct {
 	WhoisXMLAPI     string `yaml:"whoisxmlapi"`
 	Windvane        string `yaml:"windvane"`
 	ZoomEyeAPI      string `yaml:"zoomeyeapi"`
+
+	ActiveDNS      string `yaml:"activedns"`
+	CIRCL          string `yaml:"circl"`
+	CrtName        string `yaml:"crtname"`
+	DeepInfo       string `yaml:"deepinfo"`
+	DomainsProject string `yaml:"domainsproject"`
+	HunterIO       string `yaml:"hunterio"`
+	IntelX         string `yaml:"intelx"`
+	LeakIX         string `yaml:"leakix"`
+	MerkleMap      string `yaml:"merklemap"`
+	Onyphe         string `yaml:"onyphe"`
+	OtiLabs        string `yaml:"otilabs"`
+	Profundis      string `yaml:"profundis"`
+	Pulsedive      string `yaml:"pulsedive"`
+	Reconeer       string `yaml:"reconeer"`
+	SOCRadar       string `yaml:"socradar"`
+	SubdomainRadar string `yaml:"subdomainradar"`
+	Trickest       string `yaml:"trickest"`
+	ZETAlytics     string `yaml:"zetalytics"`
+}
+
+func (k APIKeys) Get(source string) string {
+	source = strings.ToLower(strings.TrimSpace(source))
+	v := reflect.ValueOf(k)
+	t := v.Type()
+	for i := 0; i < t.NumField(); i++ {
+		if strings.Split(t.Field(i).Tag.Get("yaml"), ",")[0] == source {
+			return strings.TrimSpace(v.Field(i).String())
+		}
+	}
+	return ""
 }
 
 type DefaultSettings struct {
@@ -83,11 +116,11 @@ type Database struct {
 }
 
 type Elasticsearch struct {
-    Enabled  bool   `yaml:"enabled"`
-    URL      string `yaml:"url"`
-    Username string `yaml:"username"`
-    Password string `yaml:"password"`
-    Index    string `yaml:"index"`
+	Enabled  bool   `yaml:"enabled"`
+	URL      string `yaml:"url"`
+	Username string `yaml:"username"`
+	Password string `yaml:"password"`
+	Index    string `yaml:"index"`
 }
 
 type LLMEnumeration struct {
@@ -99,6 +132,8 @@ type LLMEnumeration struct {
 	Temperature     float32 `yaml:"temperature"`
 	RunAfterPassive bool    `yaml:"run_after_passive"`
 	RunAfterActive  bool    `yaml:"run_after_active"`
+
+	Python string `yaml:"python"`
 }
 
 type Manager struct {
@@ -107,6 +142,33 @@ type Manager struct {
 }
 
 const defaultConfigURL = "https://raw.githubusercontent.com/samogod/samoscout/main/config/config.yaml"
+
+var DefaultTemplate []byte
+
+func Defaults() Config {
+	return Config{
+		DefaultSettings: DefaultSettings{Timeout: 10},
+		ActiveEnumeration: ActiveEnumeration{
+			DsieveTop:    50,
+			DsieveFactor: 4,
+			OutputDir:    ".samoscout_active",
+		},
+		LLMEnumeration: LLMEnumeration{
+			Device:          "auto",
+			NumPredictions:  500,
+			MaxRecursion:    5,
+			MaxTokens:       10,
+			Temperature:     0,
+			RunAfterPassive: true,
+		},
+		Database: Database{Host: "localhost", Port: 5432, User: "postgres", Password: "postgres"},
+		Elasticsearch: Elasticsearch{
+			URL:      "http://127.0.0.1:9200",
+			Username: "elastic",
+			Index:    "samoscout_httpx",
+		},
+	}
+}
 
 func NewManager(configPath string) *Manager {
 	return &Manager{
@@ -123,9 +185,14 @@ func (m *Manager) LoadConfig() error {
 		DebugLog("loading provider config from %s", m.configPath)
 	}
 
+	cfg := Defaults()
+
 	if _, err := os.Stat(m.configPath); os.IsNotExist(err) {
 		if createErr := m.createDefaultConfig(); createErr != nil {
-			return fmt.Errorf("config file not found at %s and failed to create default: %w", m.configPath, createErr)
+			fmt.Fprintf(os.Stderr, "[WARN] could not create %s (%v); using built-in defaults\n", m.configPath, createErr)
+			cfg.Path = m.configPath
+			m.config = &cfg
+			return nil
 		}
 		if DebugLog != nil {
 			DebugLog("created default config file at %s", m.configPath)
@@ -134,24 +201,60 @@ func (m *Manager) LoadConfig() error {
 
 	data, err := os.ReadFile(m.configPath)
 	if err != nil {
-		return fmt.Errorf("failed to read config file: %w", err)
+		return fmt.Errorf("failed to read config file %s: %w", m.configPath, err)
 	}
 
-	var config Config
-	if err := yaml.Unmarshal(data, &config); err != nil {
-		return fmt.Errorf("failed to parse config file: %w", err)
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		return fmt.Errorf("config file %s is not valid YAML: %w (delete it to regenerate a default one)", m.configPath, err)
 	}
 
-	if err := m.validateConfig(&config); err != nil {
-		return fmt.Errorf("config validation failed: %w", err)
-	}
+	applyDefaults(&cfg)
+	cfg.Path = m.configPath
 
 	if DebugLog != nil {
-		m.logFoundAPIKeys(&config.APIKeys)
+		m.logFoundAPIKeys(&cfg.APIKeys)
 	}
 
-	m.config = &config
+	m.config = &cfg
 	return nil
+}
+
+func applyDefaults(cfg *Config) {
+	d := Defaults()
+	if cfg.DefaultSettings.Timeout <= 0 {
+		cfg.DefaultSettings.Timeout = d.DefaultSettings.Timeout
+	}
+	if cfg.ActiveEnumeration.DsieveTop <= 0 {
+		cfg.ActiveEnumeration.DsieveTop = d.ActiveEnumeration.DsieveTop
+	}
+	if cfg.ActiveEnumeration.DsieveFactor <= 0 {
+		cfg.ActiveEnumeration.DsieveFactor = d.ActiveEnumeration.DsieveFactor
+	}
+	if strings.TrimSpace(cfg.ActiveEnumeration.OutputDir) == "" {
+		cfg.ActiveEnumeration.OutputDir = d.ActiveEnumeration.OutputDir
+	}
+	llm := &cfg.LLMEnumeration
+	if llm.NumPredictions <= 0 {
+		llm.NumPredictions = d.LLMEnumeration.NumPredictions
+	}
+	if llm.MaxRecursion <= 0 {
+		llm.MaxRecursion = d.LLMEnumeration.MaxRecursion
+	}
+	if llm.MaxTokens <= 0 {
+		llm.MaxTokens = d.LLMEnumeration.MaxTokens
+	}
+	if llm.Temperature < 0 {
+		llm.Temperature = 0
+	}
+	if strings.TrimSpace(llm.Device) == "" {
+		llm.Device = d.LLMEnumeration.Device
+	}
+	if cfg.Database.Port <= 0 {
+		cfg.Database.Port = d.Database.Port
+	}
+	if strings.TrimSpace(cfg.Elasticsearch.Index) == "" {
+		cfg.Elasticsearch.Index = d.Elasticsearch.Index
+	}
 }
 
 func (m *Manager) logFoundAPIKeys(apiKeys *APIKeys) {
@@ -200,10 +303,13 @@ func (m *Manager) createDefaultConfig() error {
 		return fmt.Errorf("failed to create config directory: %w", err)
 	}
 
-	// Download default config from repository
-	configData, err := m.downloadDefaultConfig()
-	if err != nil {
-		return fmt.Errorf("failed to download default config: %w", err)
+	configData := DefaultTemplate
+	if len(configData) == 0 {
+		var err error
+		configData, err = m.downloadDefaultConfig()
+		if err != nil {
+			return fmt.Errorf("failed to download default config: %w", err)
+		}
 	}
 
 	if err := os.WriteFile(m.configPath, configData, 0644); err != nil {
@@ -234,14 +340,6 @@ func (m *Manager) downloadDefaultConfig() ([]byte, error) {
 	}
 
 	return data, nil
-}
-
-func (m *Manager) validateConfig(config *Config) error {
-	if config.DefaultSettings.Timeout <= 0 {
-		return fmt.Errorf("timeout must be greater than 0")
-	}
-
-	return nil
 }
 
 func (m *Manager) SetAPIKey(service, key string) error {

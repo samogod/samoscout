@@ -10,9 +10,6 @@ import (
 	"strings"
 )
 
-// Dsieve filters and enriches subdomains by level
-// Based on https://github.com/trickest/dsieve (MIT License)
-
 type DsieveConfig struct {
 	InputFile  string
 	OutputFile string

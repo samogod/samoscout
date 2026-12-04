@@ -10,9 +10,6 @@ import (
 	"sync"
 )
 
-// Gotator - Subdomain permutation tool
-// Direct implementation from https://github.com/Josue87/gotator (MIT License)
-
 var (
 	gotatorAllDomains         []string
 	gotatorPermutations       []string
@@ -38,13 +35,13 @@ func RunGotator(subdomainFile, permFile, outputFile string, threads int, verbose
 	gotatorMinimizeDuplicates = true
 
 	if verbose {
-		fmt.Printf("[DBG] loaded %d subdomains and %d permutation words\n", len(subdomains), len(gotatorPermutations))
+		fmt.Fprintf(os.Stderr, "[DBG] loaded %d subdomains and %d permutation words\n", len(subdomains), len(gotatorPermutations))
 	}
 
 	var results []string
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	
+
 	guardThreads := make(chan struct{}, threads)
 
 	for _, domain := range subdomains {
@@ -55,9 +52,9 @@ func RunGotator(subdomainFile, permFile, outputFile string, threads int, verbose
 				<-guardThreads
 				wg.Done()
 			}()
-			
+
 			perms := gotatorWorker(d, 1)
-			
+
 			mu.Lock()
 			results = append(results, perms...)
 			mu.Unlock()
@@ -67,7 +64,7 @@ func RunGotator(subdomainFile, permFile, outputFile string, threads int, verbose
 	wg.Wait()
 
 	if verbose {
-		fmt.Printf("[DBG] generated %d permutations\n", len(results))
+		fmt.Fprintf(os.Stderr, "[DBG] generated %d permutations\n", len(results))
 	}
 
 	if outputFile != "" {
@@ -89,7 +86,7 @@ func gotatorWorker(domain string, depth uint) []string {
 
 func gotatorPermutator(domain string, depth uint, firstTime bool) []string {
 	var results []string
-	
+
 	if depth < 1 {
 		return results
 	}
@@ -98,9 +95,9 @@ func gotatorPermutator(domain string, depth uint, firstTime bool) []string {
 		if perm == "" {
 			continue
 		}
-		
+
 		joins := gotatorGetJoins(domain, perm, firstTime)
-		
+
 		for _, j := range joins {
 			newSubDomain := perm + j + domain
 			if !gotatorContains(gotatorAllDomains, newSubDomain) && !gotatorContains(results, newSubDomain) {
@@ -112,14 +109,14 @@ func gotatorPermutator(domain string, depth uint, firstTime bool) []string {
 			}
 		}
 	}
-	
+
 	return results
 }
 
 func gotatorGetJoins(domain string, perm string, firstTime bool) []string {
 	joins := []string{".", "-", ""}
 	allNumbers := []string{"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}
-	
+
 	numberPrefix := false
 	if gotatorMinimizeDuplicates {
 		for _, n := range allNumbers {
@@ -153,7 +150,7 @@ func gotatorGetJoins(domain string, perm string, firstTime bool) []string {
 			}
 		}
 	}
-	
+
 	return joins
 }
 
@@ -184,7 +181,7 @@ func readGotatorSubdomains(filePath string) ([]string, error) {
 
 	var subdomains []string
 	scanner := bufio.NewScanner(file)
-	
+
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line != "" && !strings.HasPrefix(line, "#") && len(strings.Split(line, ".")) >= 2 {
@@ -229,4 +226,3 @@ func gotatorPermutatorNumbers(permutations *[]string, permutation string, dataTo
 		}
 	}
 }
-

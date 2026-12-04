@@ -7,6 +7,7 @@ type Config struct {
 	Temperature       float32
 	ResolutionThreads int
 	Device            string
+	Python            string
 	OutputDir         string
 	Verbose           bool
 }
@@ -20,4 +21,3 @@ type ModelConfig struct {
 	Dropout   float32 `json:"dropout"`
 	Bias      bool    `json:"bias"`
 }
-

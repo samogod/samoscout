@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
@@ -69,7 +69,7 @@ func (c *Cebaidu) Run(ctx context.Context, domain string, s *session.Session) <-
 		seen := make(map[string]bool)
 		for _, domainResult := range response.Data {
 			hostname := strings.TrimSpace(strings.ToLower(domainResult.Domain))
-			
+
 			if hostname != "" && !seen[hostname] {
 				seen[hostname] = true
 

@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
@@ -88,10 +88,10 @@ func (b *BuiltWith) Run(ctx context.Context, domain string, s *session.Session) 
 				if path.SubDomain != "" && path.Domain != "" {
 					hostname := fmt.Sprintf("%s.%s", path.SubDomain, path.Domain)
 					hostname = strings.TrimSpace(strings.ToLower(hostname))
-					
+
 					if hostname != "" && strings.HasSuffix(hostname, "."+domain) && !seen[hostname] {
 						seen[hostname] = true
-						
+
 						select {
 						case results <- Result{Source: b.Name(), Value: hostname, Type: "subdomain"}:
 						case <-ctx.Done():

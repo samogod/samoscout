@@ -5,16 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/samogod/samoscout/pkg/session"
 	"io"
 	"net/http"
 	"net/url"
-	"github.com/samogod/samoscout/pkg/session"
 	"strings"
 )
 
-
 type Netlas struct{}
-
 
 type NetlasItem struct {
 	Data struct {
@@ -31,16 +29,13 @@ type NetlasItem struct {
 	} `json:"data"`
 }
 
-
 type NetlasCountResponse struct {
 	Count int `json:"count"`
 }
 
-
 func (n *Netlas) Name() string {
 	return "netlas"
 }
-
 
 func (n *Netlas) Run(ctx context.Context, domain string, s *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -48,13 +43,11 @@ func (n *Netlas) Run(ctx context.Context, domain string, s *session.Session) <-c
 	go func() {
 		defer close(results)
 
-		
 		if s.Keys.Netlas == "" {
 			results <- Result{Source: n.Name(), Error: fmt.Errorf("Netlas API key not configured")}
 			return
 		}
 
-		
 		count, err := n.getDomainCount(ctx, domain, s)
 		if err != nil {
 			results <- Result{Source: n.Name(), Error: fmt.Errorf("failed to get domain count: %w", err)}
@@ -62,25 +55,22 @@ func (n *Netlas) Run(ctx context.Context, domain string, s *session.Session) <-c
 		}
 
 		if count == 0 {
-			return 
+			return
 		}
 
-		
 		domains, err := n.downloadDomains(ctx, domain, count, s)
 		if err != nil {
 			results <- Result{Source: n.Name(), Error: fmt.Errorf("failed to download domains: %w", err)}
 			return
 		}
 
-		
 		seen := make(map[string]bool)
 		for _, item := range domains {
 			hostname := strings.TrimSpace(strings.ToLower(item.Data.Domain))
-			
-			
-			if hostname != "" && hostname != domain && 
-			   strings.HasSuffix(hostname, "."+domain) && 
-			   n.isValidHostname(hostname) && !seen[hostname] {
+
+			if hostname != "" && hostname != domain &&
+				strings.HasSuffix(hostname, "."+domain) &&
+				n.isValidHostname(hostname) && !seen[hostname] {
 				seen[hostname] = true
 
 				select {
@@ -95,7 +85,6 @@ func (n *Netlas) Run(ctx context.Context, domain string, s *session.Session) <-c
 	return results
 }
 
-
 func (n *Netlas) getDomainCount(ctx context.Context, domain string, s *session.Session) (int, error) {
 	endpoint := "https://app.netlas.io/api/domains_count/"
 	params := url.Values{}
@@ -108,7 +97,6 @@ func (n *Netlas) getDomainCount(ctx context.Context, domain string, s *session.S
 		return 0, fmt.Errorf("failed to create count request: %w", err)
 	}
 
-	
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+s.Keys.Netlas)
@@ -144,11 +132,10 @@ func (n *Netlas) getDomainCount(ctx context.Context, domain string, s *session.S
 	return countResp.Count, nil
 }
 
-
 func (n *Netlas) downloadDomains(ctx context.Context, domain string, count int, s *session.Session) ([]NetlasItem, error) {
 	apiURL := "https://app.netlas.io/api/domains/download/"
 	query := fmt.Sprintf("domain:*.%s AND NOT domain:%s", domain, domain)
-	
+
 	requestBody := map[string]interface{}{
 		"q":           query,
 		"fields":      []string{"*"},
@@ -166,7 +153,6 @@ func (n *Netlas) downloadDomains(ctx context.Context, domain string, count int, 
 		return nil, fmt.Errorf("failed to create download request: %w", err)
 	}
 
-	
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
@@ -203,13 +189,11 @@ func (n *Netlas) downloadDomains(ctx context.Context, domain string, count int, 
 	return domains, nil
 }
 
-
 func (n *Netlas) isValidHostname(hostname string) bool {
 	if len(hostname) == 0 || len(hostname) > 253 {
 		return false
 	}
 
-	
 	if strings.HasPrefix(hostname, ".") || strings.HasSuffix(hostname, ".") {
 		return false
 	}
@@ -218,21 +202,18 @@ func (n *Netlas) isValidHostname(hostname string) bool {
 		return false
 	}
 
-	
 	if !strings.Contains(hostname, ".") {
 		return false
 	}
 
-	
 	for _, char := range hostname {
-		if !((char >= 'a' && char <= 'z') || 
-			 (char >= '0' && char <= '9') || 
-			 char == '-' || char == '.') {
+		if !((char >= 'a' && char <= 'z') ||
+			(char >= '0' && char <= '9') ||
+			char == '-' || char == '.') {
 			return false
 		}
 	}
 
-	
 	if strings.HasPrefix(hostname, "-") || strings.HasSuffix(hostname, "-") {
 		return false
 	}

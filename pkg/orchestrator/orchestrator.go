@@ -13,7 +13,8 @@ import (
 	"github.com/samogod/samoscout/pkg/active"
 	"github.com/samogod/samoscout/pkg/config"
 	"github.com/samogod/samoscout/pkg/database"
-    "github.com/samogod/samoscout/pkg/elastic"
+	"github.com/samogod/samoscout/pkg/deps"
+	"github.com/samogod/samoscout/pkg/elastic"
 	"github.com/samogod/samoscout/pkg/llm"
 	"github.com/samogod/samoscout/pkg/session"
 	"github.com/samogod/samoscout/pkg/sources"
@@ -58,6 +59,10 @@ type ScanOptions struct {
 	LLMEnum        bool
 	HttpxProbe     bool
 	WordlistPath   string
+
+	DisableActive bool
+	DisableLLM    bool
+	DisableHttpx  bool
 }
 
 type SourceStat struct {
@@ -127,326 +132,85 @@ func NewOrchestrator(configPath string) (*Orchestrator, error) {
 }
 
 func NewEngine(s *session.Session, logger *logrus.Logger, selectedSources string, excludedSources string) *Engine {
-	allSources := []string{
-		"crtsh", "alienvault", "anubis", "abuseipdb", "cebaidu", "commoncrawl", "digicert",
-		"digitorus", "dnsgrep", "hackertarget", "hudsonrock", "myssl", "netcraft",
-		"racent", "rapiddns", "reconcloud", "shrewdeye", "sitedossier", "subdomaincenter", "threatcrowd",
-		"threatminer", "waybackarchive",
-		"virustotal", "bevigil", "bufferover", "builtwith", "c99", "censys",
-		"certspotter", "chaos", "chinaz", "digitalyama", "dnsdb", "dnsdumpster",
-		"dnsrepo", "driftnet", "fofa", "fullhunt", "gitlab", "hunter",
-		"jsmon", "netlas", "pugrecon", "quake", "redhuntlabs", "robtex",
-		"rsecloud", "securitytrails", "shodan", "threatbook", "urlscan",
-		"whoisxmlapi", "windvane", "zoomeyeapi", "cloudflare",
-	}
-
 	if selectedSources != "" && excludedSources != "" {
-		logger.Warn("Both -s (sources) and --exclude-sources flags specified. Using -s (sources) and ignoring exclusions.")
+		logger.Warn("Both -s (sources) and --es (exclude sources) given. Using -s and ignoring exclusions.")
 		excludedSources = ""
 	}
 
-	excludedSourcesMap := make(map[string]bool)
-	if excludedSources != "" {
-		excludedList := strings.Split(excludedSources, ",")
-		for _, sourceName := range excludedList {
-			sourceName = strings.TrimSpace(strings.ToLower(sourceName))
-			excludedSourcesMap[sourceName] = true
+	parse := func(list string) map[string]bool {
+		set := map[string]bool{}
+		for _, name := range strings.Split(list, ",") {
+			name = strings.TrimSpace(strings.ToLower(name))
+			if name == "" {
+				continue
+			}
+			if _, ok := sources.Lookup(name); !ok {
+				logger.Warnf("Unknown source: %s (run 'samoscout sources' for the list)", name)
+				continue
+			}
+			set[name] = true
 		}
+		return set
 	}
 
-	enabledSources := make(map[string]bool)
-	if selectedSources != "" {
-		requestedSources := strings.Split(selectedSources, ",")
-		for _, sourceName := range requestedSources {
-			sourceName = strings.TrimSpace(strings.ToLower(sourceName))
-			validSource := false
-			for _, validName := range allSources {
-				if sourceName == validName {
-					validSource = true
-					break
-				}
-			}
-			if validSource {
-				enabledSources[sourceName] = true
-			} else {
-				logger.Warnf("Unknown source: %s", sourceName)
-			}
-		}
-		if len(enabledSources) == 0 {
-			logger.Warn("No valid sources specified, using all sources")
-			for _, source := range allSources {
-				enabledSources[source] = true
-			}
-		}
-	} else if excludedSources != "" {
-		for _, source := range allSources {
-			if !excludedSourcesMap[source] {
-				enabledSources[source] = true
-			}
-		}
-		if len(enabledSources) == 0 {
-			logger.Warn("All sources excluded, using all sources instead")
-			for _, source := range allSources {
-				enabledSources[source] = true
-			}
-		}
-	} else {
-		for _, source := range allSources {
-			enabledSources[source] = true
-		}
+	selected := parse(selectedSources)
+	excluded := parse(excludedSources)
+	if selectedSources != "" && len(selected) == 0 {
+		logger.Warn("No valid sources specified, using the default set")
+	}
+
+	configHint := "config.yaml"
+	if s.Config != nil && s.Config.Path != "" {
+		configHint = s.Config.Path
 	}
 
 	sourceList := []sources.Source{}
-
-	if enabledSources["crtsh"] {
-		sourceList = append(sourceList, &sources.Crtsh{})
-	}
-	if enabledSources["alienvault"] {
-		sourceList = append(sourceList, &sources.AlienVault{})
-	}
-	if enabledSources["anubis"] {
-		sourceList = append(sourceList, &sources.Anubis{})
-	}
-	if enabledSources["abuseipdb"] {
-		sourceList = append(sourceList, &sources.AbuseIPDB{})
-	}
-	if enabledSources["cebaidu"] {
-		sourceList = append(sourceList, &sources.Cebaidu{})
-	}
-	if enabledSources["commoncrawl"] {
-		sourceList = append(sourceList, &sources.CommonCrawl{})
-	}
-	if enabledSources["digicert"] {
-		sourceList = append(sourceList, &sources.DigiCert{})
-	}
-	if enabledSources["digitorus"] {
-		sourceList = append(sourceList, &sources.Digitorus{})
-	}
-	if enabledSources["dnsgrep"] {
-		sourceList = append(sourceList, &sources.Dnsgrep{})
-	}
-	if enabledSources["hackertarget"] {
-		sourceList = append(sourceList, &sources.HackerTarget{})
-	}
-	if enabledSources["hudsonrock"] {
-		sourceList = append(sourceList, &sources.HudsonRock{})
-	}
-	if enabledSources["myssl"] {
-		sourceList = append(sourceList, &sources.MySSL{})
-	}
-	if enabledSources["netcraft"] {
-		sourceList = append(sourceList, &sources.Netcraft{})
-	}
-	if enabledSources["racent"] {
-		sourceList = append(sourceList, &sources.Racent{})
-	}
-	if enabledSources["rapiddns"] {
-		sourceList = append(sourceList, &sources.RapidDNS{})
-	}
-	if enabledSources["reconcloud"] {
-		sourceList = append(sourceList, &sources.ReconCloud{})
-	}
-	if enabledSources["shrewdeye"] {
-		sourceList = append(sourceList, &sources.ShrewdEye{})
-	}
-	if enabledSources["sitedossier"] {
-		sourceList = append(sourceList, &sources.SiteDossier{})
-	}
-	if enabledSources["subdomaincenter"] {
-		sourceList = append(sourceList, &sources.SubdomainCenter{})
-	}
-	if enabledSources["threatcrowd"] {
-		sourceList = append(sourceList, &sources.ThreatCrowd{})
-	}
-	if enabledSources["threatminer"] {
-		sourceList = append(sourceList, &sources.ThreatMiner{})
-	}
-	if enabledSources["waybackarchive"] {
-		sourceList = append(sourceList, &sources.WaybackArchive{})
-	}
-
-	enabledSourceNames := make([]string, 0, len(allSources))
-
-	if s.Keys.VirusTotal != "" && (selectedSources == "" || enabledSources["virustotal"]) {
-		sourceList = append(sourceList, &sources.VirusTotal{})
-		enabledSourceNames = append(enabledSourceNames, "virustotal")
-	}
-
-	if s.Keys.BeVigil != "" && (selectedSources == "" || enabledSources["bevigil"]) {
-		sourceList = append(sourceList, &sources.BeVigil{})
-		enabledSourceNames = append(enabledSourceNames, "bevigil")
-	}
-
-	if s.Keys.BufferOver != "" && (selectedSources == "" || enabledSources["bufferover"]) {
-		sourceList = append(sourceList, &sources.BufferOver{})
-		enabledSourceNames = append(enabledSourceNames, "bufferover")
-	}
-
-	if s.Keys.BuiltWith != "" && (selectedSources == "" || enabledSources["builtwith"]) {
-		sourceList = append(sourceList, &sources.BuiltWith{})
-		enabledSourceNames = append(enabledSourceNames, "builtwith")
-	}
-
-	if s.Keys.C99 != "" && (selectedSources == "" || enabledSources["c99"]) {
-		sourceList = append(sourceList, &sources.C99{})
-		enabledSourceNames = append(enabledSourceNames, "c99")
-	}
-
-	if s.Keys.Censys != "" && (selectedSources == "" || enabledSources["censys"]) {
-		sourceList = append(sourceList, &sources.Censys{})
-		enabledSourceNames = append(enabledSourceNames, "censys")
-	}
-
-	if s.Keys.CertSpotter != "" && (selectedSources == "" || enabledSources["certspotter"]) {
-		sourceList = append(sourceList, &sources.CertSpotter{})
-		enabledSourceNames = append(enabledSourceNames, "certspotter")
-	}
-
-	if s.Keys.Chaos != "" && (selectedSources == "" || enabledSources["chaos"]) {
-		sourceList = append(sourceList, &sources.Chaos{})
-		enabledSourceNames = append(enabledSourceNames, "chaos")
-	}
-
-	if s.Keys.Chinaz != "" && (selectedSources == "" || enabledSources["chinaz"]) {
-		sourceList = append(sourceList, &sources.Chinaz{})
-		enabledSourceNames = append(enabledSourceNames, "chinaz")
-	}
-
-	if s.Keys.DigitalYama != "" && (selectedSources == "" || enabledSources["digitalyama"]) {
-		sourceList = append(sourceList, &sources.DigitalYama{})
-		enabledSourceNames = append(enabledSourceNames, "digitalyama")
-	}
-
-	if s.Keys.DNSDB != "" && (selectedSources == "" || enabledSources["dnsdb"]) {
-		sourceList = append(sourceList, &sources.DNSDB{})
-		enabledSourceNames = append(enabledSourceNames, "dnsdb")
-	}
-
-	if s.Keys.DNSDumpster != "" && (selectedSources == "" || enabledSources["dnsdumpster"]) {
-		sourceList = append(sourceList, &sources.DNSDumpster{})
-		enabledSourceNames = append(enabledSourceNames, "dnsdumpster")
-	}
-
-	if s.Keys.DNSRepo != "" && (selectedSources == "" || enabledSources["dnsrepo"]) {
-		sourceList = append(sourceList, &sources.DNSRepo{})
-		enabledSourceNames = append(enabledSourceNames, "dnsrepo")
-	}
-
-	if s.Keys.Driftnet != "" && (selectedSources == "" || enabledSources["driftnet"]) {
-		sourceList = append(sourceList, &sources.Driftnet{})
-		enabledSourceNames = append(enabledSourceNames, "driftnet")
-	}
-
-	if s.Keys.Fofa != "" && (selectedSources == "" || enabledSources["fofa"]) {
-		sourceList = append(sourceList, &sources.Fofa{})
-		enabledSourceNames = append(enabledSourceNames, "fofa")
-	}
-
-	if s.Keys.FullHunt != "" && (selectedSources == "" || enabledSources["fullhunt"]) {
-		sourceList = append(sourceList, &sources.FullHunt{})
-		enabledSourceNames = append(enabledSourceNames, "fullhunt")
-	}
-
-	if s.Keys.GitLab != "" && (selectedSources == "" || enabledSources["gitlab"]) {
-		sourceList = append(sourceList, &sources.GitLab{})
-		enabledSourceNames = append(enabledSourceNames, "gitlab")
-	}
-
-	if s.Keys.Hunter != "" && (selectedSources == "" || enabledSources["hunter"]) {
-		sourceList = append(sourceList, &sources.Hunter{})
-		enabledSourceNames = append(enabledSourceNames, "hunter")
-	}
-
-	if s.Keys.JSMon != "" && (selectedSources == "" || enabledSources["jsmon"]) {
-		sourceList = append(sourceList, &sources.JSMon{})
-		enabledSourceNames = append(enabledSourceNames, "jsmon")
-	}
-
-	if s.Keys.Netlas != "" && (selectedSources == "" || enabledSources["netlas"]) {
-		sourceList = append(sourceList, &sources.Netlas{})
-		enabledSourceNames = append(enabledSourceNames, "netlas")
-	}
-
-	if s.Keys.PugRecon != "" && (selectedSources == "" || enabledSources["pugrecon"]) {
-		sourceList = append(sourceList, &sources.PugRecon{})
-		enabledSourceNames = append(enabledSourceNames, "pugrecon")
-	}
-
-	if s.Keys.Quake != "" && (selectedSources == "" || enabledSources["quake"]) {
-		sourceList = append(sourceList, &sources.Quake{})
-		enabledSourceNames = append(enabledSourceNames, "quake")
-	}
-
-	if s.Keys.RedHuntLabs != "" && (selectedSources == "" || enabledSources["redhuntlabs"]) {
-		sourceList = append(sourceList, &sources.RedHuntLabs{})
-		enabledSourceNames = append(enabledSourceNames, "redhuntlabs")
-	}
-
-	if s.Keys.Robtex != "" && (selectedSources == "" || enabledSources["robtex"]) {
-		sourceList = append(sourceList, &sources.Robtex{})
-		enabledSourceNames = append(enabledSourceNames, "robtex")
-	}
-
-	if s.Keys.RSECloud != "" && (selectedSources == "" || enabledSources["rsecloud"]) {
-		sourceList = append(sourceList, &sources.RSECloud{})
-		enabledSourceNames = append(enabledSourceNames, "rsecloud")
-	}
-
-	if s.Keys.SecurityTrails != "" && (selectedSources == "" || enabledSources["securitytrails"]) {
-		sourceList = append(sourceList, &sources.SecurityTrails{})
-		enabledSourceNames = append(enabledSourceNames, "securitytrails")
-	}
-
-	if s.Keys.Shodan != "" && (selectedSources == "" || enabledSources["shodan"]) {
-		sourceList = append(sourceList, &sources.Shodan{})
-		enabledSourceNames = append(enabledSourceNames, "shodan")
-	}
-
-	if s.Keys.ThreatBook != "" && (selectedSources == "" || enabledSources["threatbook"]) {
-		sourceList = append(sourceList, &sources.ThreatBook{})
-		enabledSourceNames = append(enabledSourceNames, "threatbook")
-	}
-
-	if s.Keys.URLScan != "" && (selectedSources == "" || enabledSources["urlscan"]) {
-		sourceList = append(sourceList, &sources.URLScan{})
-		enabledSourceNames = append(enabledSourceNames, "urlscan")
-	}
-
-	if s.Keys.WhoisXMLAPI != "" && (selectedSources == "" || enabledSources["whoisxmlapi"]) {
-		sourceList = append(sourceList, &sources.WhoisXMLAPI{})
-		enabledSourceNames = append(enabledSourceNames, "whoisxmlapi")
-	}
-
-	if s.Keys.Windvane != "" && (selectedSources == "" || enabledSources["windvane"]) {
-		sourceList = append(sourceList, &sources.Windvane{})
-		enabledSourceNames = append(enabledSourceNames, "windvane")
-	}
-
-	if s.Keys.ZoomEyeAPI != "" && (selectedSources == "" || enabledSources["zoomeyeapi"]) {
-		sourceList = append(sourceList, &sources.ZoomEyeAPI{})
-		enabledSourceNames = append(enabledSourceNames, "zoomeyeapi")
-	}
-
-	if s.Keys.Cloudflare != "" && (selectedSources == "" || enabledSources["cloudflare"]) {
-		sourceList = append(sourceList, &sources.Cloudflare{})
-		enabledSourceNames = append(enabledSourceNames, "cloudflare")
-	}
-
-	if selectedSources != "" {
-		logger.Infof("Running with selected sources: %d enabled", len(sourceList))
-		if len(sourceList) > 0 {
-			sourceNames := make([]string, 0, len(sourceList))
-			for _, source := range sourceList {
-				sourceNames = append(sourceNames, source.Name())
-			}
-			logger.Infof("Enabled sources: %s", strings.Join(sourceNames, ", "))
+	keyless, keyed, missingKeys := 0, 0, 0
+	for _, def := range sources.All() {
+		explicit := selected[def.Name]
+		switch {
+		case len(selected) > 0 && !explicit:
+			continue
+		case excluded[def.Name]:
+			continue
+		case len(selected) == 0 && !def.Default():
+			continue
 		}
-	} else if excludedSources != "" {
-		logger.Infof("Running with %d sources (excluded: %s)", len(sourceList), excludedSources)
+
+		key := s.Keys.Get(def.Name)
+		if def.Key == sources.RequiredKey && key == "" {
+			missingKeys++
+			if explicit {
+				logger.Warnf("Skipping %s: it needs an API key (set api_keys.%s in %s)", def.Name, def.Name, configHint)
+			}
+			continue
+		}
+		if explicit && !def.Default() {
+			logger.Warnf("Running %s although it is disabled by default: %s", def.Name, def.Disabled)
+		}
+
+		if key != "" {
+			keyed++
+		} else {
+			keyless++
+		}
+		sourceList = append(sourceList, def.New())
+	}
+
+	if len(selected) > 0 {
+		names := make([]string, 0, len(sourceList))
+		for _, src := range sourceList {
+			names = append(names, src.Name())
+		}
+		logger.Infof("Running with selected sources: %d enabled", len(sourceList))
+		if len(names) > 0 {
+			logger.Infof("Enabled sources: %s", strings.Join(names, ", "))
+		}
 	} else {
-		logger.Infof("Running with all available sources: %d enabled", len(sourceList))
-		logger.Infof("Multi-stage permutation engine with dsieve, mksub, gotator")
-		logger.Infof("GPT transformer inference with iterative beam search")
+		logger.Infof("Running %d passive sources (%d keyless, %d with your API keys)", len(sourceList), keyless, keyed)
+		if missingKeys > 0 {
+			logger.Infof("%d more sources unlock with API keys (see 'samoscout sources')", missingKeys)
+		}
 	}
 
 	return &Engine{
@@ -520,6 +284,46 @@ func (e *Engine) RunPassiveEnumeration(ctx context.Context, domain string, colle
 	return results
 }
 
+type Stages struct {
+	Active bool
+	LLM    bool
+	Httpx  bool
+}
+
+func (o *Orchestrator) Stages(options ScanOptions) Stages {
+	return Stages{
+		Active: (options.ActiveEnum || o.config.ActiveEnumeration.Enabled) && !options.DisableActive,
+		LLM:    (options.LLMEnum || o.config.LLMEnumeration.Enabled) && !options.DisableLLM,
+		Httpx:  options.HttpxProbe && !options.DisableHttpx,
+	}
+}
+
+func (o *Orchestrator) Preflight(options ScanOptions) (ScanOptions, []deps.Check) {
+	st := o.Stages(options)
+	checks := deps.Preflight(deps.Needs{
+		Active: st.Active,
+		LLM:    st.LLM,
+		Httpx:  st.Httpx,
+		Python: o.config.LLMEnumeration.Python,
+	})
+	for _, c := range checks {
+		if !c.Blocking() {
+			continue
+		}
+		for _, flag := range strings.Split(c.NeedBy, ",") {
+			switch strings.TrimSpace(flag) {
+			case "--active":
+				options.DisableActive = true
+			case "--llm":
+				options.DisableLLM = true
+			case "--httpx":
+				options.DisableHttpx = true
+			}
+		}
+	}
+	return options, checks
+}
+
 func (o *Orchestrator) RunScan(options ScanOptions) (*ScanResult, error) {
 	startTime := time.Now()
 
@@ -534,21 +338,26 @@ func (o *Orchestrator) RunScan(options ScanOptions) (*ScanResult, error) {
 		result.Errors = append(result.Errors, fmt.Errorf("passive reconnaissance failed: %w", err))
 	}
 
-	if (options.LLMEnum || o.config.LLMEnumeration.Enabled) && o.config.LLMEnumeration.RunAfterPassive {
+	stages := o.Stages(options)
+
+	llmAfterActive := stages.LLM && stages.Active && o.config.LLMEnumeration.RunAfterActive
+	llmAfterPassive := stages.LLM && (o.config.LLMEnumeration.RunAfterPassive || !llmAfterActive)
+
+	if llmAfterPassive {
 		if err := o.runLLMEnumeration(options.Domain, result, options.JSONFormat); err != nil {
 			result.Errors = append(result.Errors, fmt.Errorf("LLM enumeration failed: %w", err))
 			o.logger.Errorf("LLM enumeration error: %v", err)
 		}
 	}
 
-	if options.ActiveEnum || o.config.ActiveEnumeration.Enabled {
+	if stages.Active {
 		if err := o.runActiveEnumeration(options.Domain, result, options.JSONFormat, options.DeepEnum, options.WordlistPath); err != nil {
 			result.Errors = append(result.Errors, fmt.Errorf("active enumeration failed: %w", err))
 			o.logger.Errorf("Active enumeration error: %v", err)
 		}
 	}
 
-	if (options.LLMEnum || o.config.LLMEnumeration.Enabled) && o.config.LLMEnumeration.RunAfterActive {
+	if llmAfterActive {
 		if err := o.runLLMEnumeration(options.Domain, result, options.JSONFormat); err != nil {
 			result.Errors = append(result.Errors, fmt.Errorf("LLM enumeration failed: %w", err))
 			o.logger.Errorf("LLM enumeration error: %v", err)
@@ -560,7 +369,7 @@ func (o *Orchestrator) RunScan(options ScanOptions) (*ScanResult, error) {
 	result.Duration = endTime.Sub(startTime)
 	result.Success = len(result.Errors) == 0 || result.TotalSubdomains > 0
 
-	if options.HttpxProbe && len(result.Subdomains) > 0 {
+	if stages.Httpx && len(result.Subdomains) > 0 {
 		if err := o.runHTTPProbing(options.Domain, result); err != nil {
 			if DebugLog != nil {
 				DebugLog("HTTP probing failed: %v", err)
@@ -584,7 +393,6 @@ type SubdomainResult struct {
 }
 
 func (o *Orchestrator) runPassiveReconWithEngine(domain string, result *ScanResult, jsonFormat bool, collectStats bool, sources string, excludeSources string) error {
-
 	sess, err := session.New(o.config)
 	if err != nil {
 		return fmt.Errorf("failed to create session: %w", err)
@@ -736,7 +544,6 @@ func (o *Orchestrator) runLLMEnumeration(
 	result *ScanResult,
 	jsonFormat bool,
 ) error {
-
 	if len(result.Subdomains) == 0 {
 		if DebugLog != nil {
 			DebugLog("no subdomains to seed LLM, skipping")
@@ -760,6 +567,7 @@ func (o *Orchestrator) runLLMEnumeration(
 		Temperature:       o.config.LLMEnumeration.Temperature,
 		ResolutionThreads: 150,
 		Device:            o.config.LLMEnumeration.Device,
+		Python:            o.config.LLMEnumeration.Python,
 		OutputDir:         domainDir,
 		Verbose:           DebugLog != nil,
 	}
@@ -861,54 +669,55 @@ func (o *Orchestrator) runHTTPProbing(domain string, result *ScanResult) error {
 		DebugLog("running HTTP probing on %d subdomains", len(subdomainsToProbe))
 	}
 
-    _, activeURLs, err := active.ProbeHTTP(subdomainsToProbe, domainDir, "", DebugLog != nil)
-    if err != nil {
-        return fmt.Errorf("HTTP probing failed: %w", err)
-    }
+	_, activeURLs, err := active.ProbeHTTP(subdomainsToProbe, domainDir, "", DebugLog != nil)
+	if err != nil {
+		return fmt.Errorf("HTTP probing failed: %w", err)
+	}
 
-    if len(result.ActiveWebServices) > 0 {
+	if len(result.ActiveWebServices) > 0 {
 		result.ActiveWebServices = append(result.ActiveWebServices, activeURLs...)
 	} else {
 		result.ActiveWebServices = activeURLs
 	}
 
-    if o.config.Elasticsearch.Enabled {
-        esCfg := o.config.Elasticsearch
-        idx := esCfg.Index
-        if strings.TrimSpace(idx) == "" {
-            idx = "samoscout_httpx"
-        }
-        client, err := elastic.New(elastic.Config{
-            URL:      esCfg.URL,
-            Username: esCfg.Username,
-            Password: esCfg.Password,
-            Index:    idx,
-        })
-        if err == nil {
-            jsonlPath := filepath.Join(domainDir, "httpx_results.json")
-            if _, statErr := os.Stat(jsonlPath); statErr != nil {
-                jsonlPath = ""
-            }
-            if jsonlPath == "" && DebugLog != nil {
-                DebugLog("no httpx JSONL file found for elasticsearch indexing")
-            }
-            if jsonlPath != "" {
-                if err := client.IndexJSONLinesFile(context.Background(), jsonlPath); err != nil {
-                    fmt.Printf("[ES] Indexing failed: %v\n", err)
-                    if DebugLog != nil {
-                        DebugLog("elasticsearch indexing failed: %v", err)
-                    }
-                } else {
-                    fmt.Printf("[ES] Indexed %s into index '%s'\n", filepath.Base(jsonlPath), idx)
-                    if DebugLog != nil {
-                        DebugLog("indexed httpx JSONL to elasticsearch index '%s'", idx)
-                    }
-                }
-            }
-        } else if DebugLog != nil {
-            DebugLog("elasticsearch client init failed: %v", err)
-        }
-    }
+	if o.config.Elasticsearch.Enabled {
+		esCfg := o.config.Elasticsearch
+		idx := esCfg.Index
+		if strings.TrimSpace(idx) == "" {
+			idx = "samoscout_httpx"
+		}
+		client, err := elastic.New(elastic.Config{
+			URL:      esCfg.URL,
+			Username: esCfg.Username,
+			Password: esCfg.Password,
+			Index:    idx,
+		})
+		if err == nil {
+			jsonlPath := filepath.Join(domainDir, "httpx_results.json")
+			if _, statErr := os.Stat(jsonlPath); statErr != nil {
+				jsonlPath = ""
+			}
+			if jsonlPath == "" && DebugLog != nil {
+				DebugLog("no httpx JSONL file found for elasticsearch indexing")
+			}
+			if jsonlPath != "" {
+				if err := client.IndexJSONLinesFile(context.Background(), jsonlPath); err != nil {
+					fmt.Fprintf(os.Stderr, "[ES] Indexing into %s failed: %v\n     (set elasticsearch.enabled: false in %s if you don't run Elasticsearch)\n",
+						esCfg.URL, err, o.config.Path)
+					if DebugLog != nil {
+						DebugLog("elasticsearch indexing failed: %v", err)
+					}
+				} else {
+					fmt.Fprintf(os.Stderr, "[ES] Indexed %s into index '%s'\n", filepath.Base(jsonlPath), idx)
+					if DebugLog != nil {
+						DebugLog("indexed httpx JSONL to elasticsearch index '%s'", idx)
+					}
+				}
+			}
+		} else {
+			fmt.Fprintf(os.Stderr, "[ES] skipped: %v\n     (set elasticsearch.enabled: false in %s if you don't run Elasticsearch)\n", err, o.config.Path)
+		}
+	}
 
 	return nil
 }

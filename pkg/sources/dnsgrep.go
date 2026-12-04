@@ -3,20 +3,17 @@ package sources
 import (
 	"context"
 	"fmt"
+	"github.com/samogod/samoscout/pkg/session"
 	"net/http"
 	"regexp"
-	"github.com/samogod/samoscout/pkg/session"
 	"strings"
 )
 
-
 type Dnsgrep struct{}
-
 
 func (d *Dnsgrep) Name() string {
 	return "dnsgrep"
 }
-
 
 func (d *Dnsgrep) Run(ctx context.Context, domain string, s *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -69,85 +66,88 @@ func (d *Dnsgrep) Run(ctx context.Context, domain string, s *session.Session) <-
 			}
 		}
 
-		d.extractSubdomains(string(body), domain, results)
+		d.extractSubdomains(ctx, string(body), domain, results)
 	}()
 
 	return results
 }
 
-
-func (d *Dnsgrep) extractSubdomains(responseText, domain string, results chan<- Result) {
+func (d *Dnsgrep) extractSubdomains(ctx context.Context, responseText, domain string, results chan<- Result) {
 	seen := make(map[string]bool)
 
 	subdomainPattern := regexp.MustCompile(`[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?\.` + regexp.QuoteMeta(domain) + `\b`)
-	
+
 	matches := subdomainPattern.FindAllString(responseText, -1)
-	
+
 	for _, match := range matches {
 		subdomain := strings.TrimSpace(strings.ToLower(match))
-		
+
 		if subdomain != "" && subdomain != domain && !seen[subdomain] {
 			seen[subdomain] = true
-			
+
 			select {
 			case results <- Result{Source: d.Name(), Value: subdomain, Type: "subdomain"}:
-			default:
+			case <-ctx.Done():
+				return
 			}
 		}
 	}
-	
+
 	jsonPattern := regexp.MustCompile(`["']([a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?\.` + regexp.QuoteMeta(domain) + `)["']`)
 	jsonMatches := jsonPattern.FindAllStringSubmatch(responseText, -1)
-	
+
 	for _, match := range jsonMatches {
 		if len(match) >= 2 {
 			subdomain := strings.TrimSpace(strings.ToLower(match[1]))
-			
+
 			if subdomain != "" && subdomain != domain && !seen[subdomain] {
 				seen[subdomain] = true
-				
+
 				select {
 				case results <- Result{Source: d.Name(), Value: subdomain, Type: "subdomain"}:
-				default:
+				case <-ctx.Done():
+					return
 				}
 			}
 		}
 	}
-	
+
 	htmlPattern := regexp.MustCompile(`(?:href|src)=["'](?:https?://)?([a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?\.` + regexp.QuoteMeta(domain) + `)`)
 	htmlMatches := htmlPattern.FindAllStringSubmatch(responseText, -1)
-	
+
 	for _, match := range htmlMatches {
 		if len(match) >= 2 {
 			subdomain := strings.TrimSpace(strings.ToLower(match[1]))
-			
+
 			if subdomain != "" && subdomain != domain && !seen[subdomain] {
 				seen[subdomain] = true
-				
+
 				select {
 				case results <- Result{Source: d.Name(), Value: subdomain, Type: "subdomain"}:
-				default:
+				case <-ctx.Done():
+					return
 				}
 			}
 		}
 	}
-	
+
 	lines := strings.Split(responseText, "\n")
-	
+
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
-		
+
 		if strings.Contains(line, "."+domain) {
 			lineSubdomains := subdomainPattern.FindAllString(line, -1)
 			for _, match := range lineSubdomains {
 				subdomain := strings.TrimSpace(strings.ToLower(match))
-				
+
 				if subdomain != "" && subdomain != domain && !seen[subdomain] {
 					seen[subdomain] = true
-					
+
 					select {
 					case results <- Result{Source: d.Name(), Value: subdomain, Type: "subdomain"}:
-					default:
+					case <-ctx.Done():
+						return
 					}
 				}
 			}

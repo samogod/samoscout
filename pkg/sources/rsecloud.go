@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
-
 type RSECloud struct{}
-
 
 type RSECloudResponse struct {
 	Count      int      `json:"count"`
@@ -21,11 +19,9 @@ type RSECloudResponse struct {
 	TotalPages int      `json:"total_pages"`
 }
 
-
 func (r *RSECloud) Name() string {
 	return "rsecloud"
 }
-
 
 func (r *RSECloud) Run(ctx context.Context, domain string, s *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -33,7 +29,6 @@ func (r *RSECloud) Run(ctx context.Context, domain string, s *session.Session) <
 	go func() {
 		defer close(results)
 
-		
 		if s.Keys.RSECloud == "" {
 			results <- Result{Source: r.Name(), Error: fmt.Errorf("RSECloud API key not configured")}
 			return
@@ -41,9 +36,8 @@ func (r *RSECloud) Run(ctx context.Context, domain string, s *session.Session) <
 
 		seen := make(map[string]bool)
 
-		
 		endpoints := []string{"active", "passive"}
-		
+
 		for _, endpoint := range endpoints {
 			select {
 			case <-ctx.Done():
@@ -62,7 +56,6 @@ func (r *RSECloud) Run(ctx context.Context, domain string, s *session.Session) <
 	return results
 }
 
-
 func (r *RSECloud) fetchSubdomains(ctx context.Context, endpoint, domain string, s *session.Session, results chan<- Result, seen map[string]bool) error {
 	page := 1
 
@@ -73,14 +66,12 @@ func (r *RSECloud) fetchSubdomains(ctx context.Context, endpoint, domain string,
 		default:
 		}
 
-		
 		url := fmt.Sprintf("https://api.rsecloud.com/api/v2/subdomains/%s/%s?page=%d", endpoint, domain, page)
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
 			return fmt.Errorf("failed to create request for page %d: %w", page, err)
 		}
 
-		
 		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json")
@@ -104,20 +95,17 @@ func (r *RSECloud) fetchSubdomains(ctx context.Context, endpoint, domain string,
 			return fmt.Errorf("HTTP error for page %d: %d", page, resp.StatusCode)
 		}
 
-		
 		var rseCloudResponse RSECloudResponse
 		if err := json.NewDecoder(resp.Body).Decode(&rseCloudResponse); err != nil {
 			return fmt.Errorf("failed to decode JSON for page %d: %w", page, err)
 		}
 
-		
 		for _, subdomain := range rseCloudResponse.Data {
 			hostname := strings.TrimSpace(strings.ToLower(subdomain))
-			
-			
-			if hostname != "" && hostname != domain && 
-			   strings.HasSuffix(hostname, "."+domain) && 
-			   r.isValidHostname(hostname) && !seen[hostname] {
+
+			if hostname != "" && hostname != domain &&
+				strings.HasSuffix(hostname, "."+domain) &&
+				r.isValidHostname(hostname) && !seen[hostname] {
 				seen[hostname] = true
 
 				select {
@@ -128,7 +116,6 @@ func (r *RSECloud) fetchSubdomains(ctx context.Context, endpoint, domain string,
 			}
 		}
 
-		
 		if page >= rseCloudResponse.TotalPages || len(rseCloudResponse.Data) == 0 {
 			break
 		}
@@ -138,13 +125,11 @@ func (r *RSECloud) fetchSubdomains(ctx context.Context, endpoint, domain string,
 	return nil
 }
 
-
 func (r *RSECloud) isValidHostname(hostname string) bool {
 	if len(hostname) == 0 || len(hostname) > 253 {
 		return false
 	}
 
-	
 	if strings.HasPrefix(hostname, ".") || strings.HasSuffix(hostname, ".") {
 		return false
 	}
@@ -153,21 +138,18 @@ func (r *RSECloud) isValidHostname(hostname string) bool {
 		return false
 	}
 
-	
 	if !strings.Contains(hostname, ".") {
 		return false
 	}
 
-	
 	for _, char := range hostname {
-		if !((char >= 'a' && char <= 'z') || 
-			 (char >= '0' && char <= '9') || 
-			 char == '-' || char == '.') {
+		if !((char >= 'a' && char <= 'z') ||
+			(char >= '0' && char <= '9') ||
+			char == '-' || char == '.') {
 			return false
 		}
 	}
 
-	
 	if strings.HasPrefix(hostname, "-") || strings.HasSuffix(hostname, "-") {
 		return false
 	}

@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
-
 type VirusTotal struct{}
-
 
 type VirusTotalResponse struct {
 	Data []struct {
@@ -23,11 +21,9 @@ type VirusTotalResponse struct {
 	} `json:"meta"`
 }
 
-
 func (v *VirusTotal) Name() string {
 	return "virustotal"
 }
-
 
 func (v *VirusTotal) Run(ctx context.Context, domain string, s *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -35,7 +31,6 @@ func (v *VirusTotal) Run(ctx context.Context, domain string, s *session.Session)
 	go func() {
 		defer close(results)
 
-		
 		if s.Keys.VirusTotal == "" {
 			results <- Result{Source: v.Name(), Error: fmt.Errorf("VirusTotal API key not configured")}
 			return
@@ -44,7 +39,6 @@ func (v *VirusTotal) Run(ctx context.Context, domain string, s *session.Session)
 		seen := make(map[string]bool)
 		cursor := ""
 
-		
 		for {
 			select {
 			case <-ctx.Done():
@@ -52,7 +46,6 @@ func (v *VirusTotal) Run(ctx context.Context, domain string, s *session.Session)
 			default:
 			}
 
-			
 			url := fmt.Sprintf("https://www.virustotal.com/api/v3/domains/%s/subdomains?limit=40", domain)
 			if cursor != "" {
 				url = fmt.Sprintf("%s&cursor=%s", url, cursor)
@@ -64,7 +57,6 @@ func (v *VirusTotal) Run(ctx context.Context, domain string, s *session.Session)
 				return
 			}
 
-			
 			req.Header.Set("x-apikey", s.Keys.VirusTotal)
 			req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
 			req.Header.Set("Accept", "application/json")
@@ -93,7 +85,6 @@ func (v *VirusTotal) Run(ctx context.Context, domain string, s *session.Session)
 				return
 			}
 
-			
 			var vtResp VirusTotalResponse
 			if err := json.NewDecoder(resp.Body).Decode(&vtResp); err != nil {
 				resp.Body.Close()
@@ -102,13 +93,12 @@ func (v *VirusTotal) Run(ctx context.Context, domain string, s *session.Session)
 			}
 			resp.Body.Close()
 
-			
 			for _, item := range vtResp.Data {
 				hostname := strings.TrimSpace(strings.ToLower(item.ID))
-				
+
 				if hostname != "" && !seen[hostname] {
 					seen[hostname] = true
-					
+
 					select {
 					case results <- Result{Source: v.Name(), Value: hostname, Type: "subdomain"}:
 					case <-ctx.Done():
@@ -117,7 +107,6 @@ func (v *VirusTotal) Run(ctx context.Context, domain string, s *session.Session)
 				}
 			}
 
-			
 			cursor = vtResp.Meta.Cursor
 			if cursor == "" {
 				break

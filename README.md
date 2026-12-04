@@ -13,6 +13,7 @@
 </p>
 
 <p align="center">
+  <a href="#comparison">Comparison</a> •
   <a href="#features">Features</a> •
   <a href="#install">Build</a> •
   <a href="#usage">Usage</a> •
@@ -25,6 +26,25 @@
 
 **samoscout** is an orchestrated subdomain discovery pipeline implementing passive reconnaissance, active enumeration, deep-level permutation, and neural network-based prediction. Native Go implementation with zero external binary dependencies for passive sources.
 
+## Comparison
+
+Live subdomains found with no API keys on any tool, December 2026:
+
+| Domain | samoscout | subfinder 2.16.0 | amass 4.2.0 |
+|---|---|---|---|
+| tesla.com | 523 | 441 | 255 |
+| spotify.com | 344 | 261 | 95 |
+| hackerone.com | 14 | 13 | 14 |
+
+| | samoscout | subfinder | amass |
+|---|---|---|---|
+| Passive sources | 78 | 52 | 83 |
+| Free sources | 17 | 15 | |
+| Permutation and brute force | yes | no | yes |
+| Subdomain prediction | yes | no | no |
+| HTTP probing | yes | no | no |
+| Change tracking | yes | no | no |
+
 ![samoscout workflow](img/all.svg)
 
 ## Features
@@ -35,9 +55,12 @@
 - HTTP client pool with connection reuse and retry mechanisms
 - PostgreSQL database for subdomain tracking
 - Optional Elasticsearch indexing for HTTPX results (status, headers, html, tech)
+- Built-in defaults for every setting, so `--llm` and the other modes work without editing the config
+- Setup check with `samoscout doctor`, and a preflight that reports missing tools before the scan starts
 
 **Passive Reconnaissance**
-- 53 native API integrations without external binary dependencies
+- 78 native API integrations without external binary dependencies
+- 17 sources work without an API key, the rest turn on when you add a key
 - Concurrent source execution with configurable timeouts
 - Result deduplication and validation pipeline
 - Source-specific rate limiting and error handling
@@ -56,14 +79,28 @@
 - Cross-platform inference via stdin/stdout IPC
 
 **Passive Sources**
-AlienVault, Anubis, BeVigil, BufferOver, BuiltWith, C99, CeBaidu, Censys, 
-CertSpotter, Chaos, Chinaz, Cloudflare, CommonCrawl, crt.sh, DigiCert, 
-DigitalYama, DigiTorus, DNSDB, DNSDumpster, DNSGrep, DNSRepo, DriftNet, 
-FOFA, FullHunt, GitLab, HackerTarget, HudsonRock, Hunter, JSMon, MySSL, 
-Netcraft, Netlas, PugRecon, Quake, RapidDNS, ReconCloud, RedHuntLabs, 
-Robtex, RSECloud, SecurityTrails, Shodan, ShrewdEye, SiteDossier, 
-SubdomainCenter, ThreatBook, ThreatCrowd, ThreatMiner, URLScan, VirusTotal, 
-WaybackArchive, WhoisXMLAPI, WindVane, ZoomEye
+AbuseIPDB, ActiveDNS, AlienVault, Anubis, BeVigil, BufferOver, BuiltWith, 
+C99, CeBaidu, Censys, CertSpotter, Chaos, Chinaz, CIRCL, Cloudflare, 
+CommonCrawl, CrtName, crt.sh, DeepInfo, DigiCert, DigitalYama, DigiTorus, 
+DNSArchive, DNSDB, DNSDumpster, DNSGrep, DNSRepo, DomainsProject, DriftNet, 
+FOFA, FullHunt, GitHub, GitLab, HackerTarget, HudsonRock, Hunter, HunterIO, 
+IntelX, JSMon, LeakIX, Maltiverse, MerkleMap, MySSL, Netcraft, Netlas, 
+Onyphe, OTILabs, Profundis, PugRecon, Pulsedive, Quake, Racent, RapidDNS, 
+ReconCloud, Reconeer, RedHuntLabs, Robtex, RSECloud, ScanMalware, 
+SecurityTrails, Shodan, ShrewdEye, SiteDossier, SOCRadar, SubdomainCenter, 
+SubdomainRadar, THC, ThreatBook, ThreatCrowd, ThreatMiner, Trickest, URLScan, 
+VirusTotal, WaybackArchive, WhoisXMLAPI, WindVane, ZETAlytics, ZoomEye
+
+**Free Sources (no API key)**
+AlienVault, Anubis, CertSpotter, CommonCrawl, CrtName, crt.sh, HackerTarget, 
+HudsonRock, MySSL, Netcraft, Racent, RapidDNS, ScanMalware, SubdomainCenter, 
+THC, URLScan, WaybackArchive
+
+**Disabled by Default**
+AbuseIPDB, CeBaidu, DigiCert, DigiTorus, DNSGrep, Maltiverse, ReconCloud, 
+RSECloud, ShrewdEye, SiteDossier, ThreatCrowd, ThreatMiner
+
+These services are down or rate limited. They still run when you select them with `-s`. Run `samoscout sources` to see which sources run with your config.
 
 
 ## Technical Implementation
@@ -116,6 +153,55 @@ go mod download
 go build -o samoscout main.go
 ```
 
+### Requirements
+
+Passive enumeration needs nothing else. The other modes need these tools:
+
+| Mode | Flag | Needs |
+|---|---|---|
+| Passive | default | nothing |
+| Active | `--active` | massdns, puredns |
+| Prediction | `--llm` | Python 3 with torch, transformers, huggingface_hub, plus massdns and puredns |
+| HTTP probing | `--httpx` | ProjectDiscovery httpx |
+| Tracking | `track` | PostgreSQL |
+
+puredns and httpx are installed automatically on first use if Go is available. massdns and the Python packages are not.
+
+```bash
+# Linux
+sudo apt install -y massdns
+python3 -m pip install torch transformers huggingface_hub
+
+# macOS
+brew install massdns
+python3 -m pip install torch transformers huggingface_hub
+```
+
+On Windows, passive scans and `--httpx` run natively. massdns has no Windows build, so run `--active` and `--llm` inside WSL.
+
+### Check Your Setup
+```bash
+samoscout doctor
+```
+
+```
+[ok] config: /home/user/.config/samoscout/config.yaml
+[ok] passive: 17 sources ready (17 keyless, 0 with your keys)
+     49 more unlock with API keys - see 'samoscout sources'
+     12 disabled by default (upstream down or not worth a default slot) - see 'samoscout sources'
+
+Optional stages (passive enumeration needs none of these):
+[ok] massdns                        /usr/bin/massdns
+[ok] puredns                        /home/user/go/bin/puredns
+[x] python3 + torch/transformers   missing Python modules: torch (needed by --llm)
+     fix: python3 -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+          python3 -m pip install transformers huggingface_hub
+          (CPU wheel shown; drop --index-url for the CUDA build)
+[ok] httpx (projectdiscovery)       /home/user/go/bin/httpx
+```
+
+The same check runs before every scan. If a tool is missing, samoscout says so up front, skips that stage and still runs the passive scan.
+
 
 ### Deep Enumeration Workflow
 ![Deep Enumeration Workflow](img/deep-enumeration-workflow.svg)
@@ -134,6 +220,8 @@ Usage:
   samoscout [command]
 
 Available Commands:
+  doctor      Check the setup: config, API keys and the tools --active/--llm/--httpx need
+  sources     List passive sources, whether they need an API key, and whether they will run
   track       Query subdomain tracking database
   update      Update samoscout to the latest version
   version     Show version information
@@ -145,7 +233,7 @@ INPUT:
    -dL, -list string       file containing list of domains to enumerate
 
 SOURCE:
-   -s, -sources string     comma-separated list of sources to use (e.g., 'subdomaincenter,shrewdeye')
+   -s, -sources string     comma-separated list of sources to use (e.g., 'subdomaincenter,crtsh')
    -es string              comma-separated list of sources to exclude (e.g., 'alienvault,zoomeyeapi')
 
 ACTIVE ENUMERATION:
@@ -166,7 +254,7 @@ OUTPUT:
    -stats                  display source statistics after scan
 
 CONFIGURATION:
-   -c, -config string      config file path (default: config/config.yaml)
+   -c, -config string      config file path (default: ./config.yaml, else the per-user config)
 
 OPTIMIZATION:
    -v, -verbose            enable verbose/debug output
@@ -194,6 +282,9 @@ samoscout -d example.com -j > output.json
 
 # Statistics display
 samoscout -d example.com --stats
+
+# List sources and which ones run with your config
+samoscout sources
 ```
 
 ### Advanced Enumeration
@@ -258,6 +349,9 @@ samoscout track --all
 
 ### System Operations
 ```bash
+# Check config, API keys and the tools each mode needs
+samoscout doctor
+
 # Display version information
 samoscout version
 
@@ -268,7 +362,13 @@ samoscout update -v
 
 ## Configuration Reference
 
-Configure API keys and runtime settings in the config file located at `$HOME/.config/samoscout/config.yaml`.
+Configure API keys and runtime settings in the config file. samoscout uses the first one it finds:
+
+1. the file given with `-c`
+2. `./config.yaml` or `./config/config.yaml`
+3. `$HOME/.config/samoscout/config.yaml` on Linux, `~/Library/Application Support/samoscout/config.yaml` on macOS, `%APPDATA%\samoscout\config.yaml` on Windows
+
+The per-user file is created on first run. Every setting is optional and falls back to the defaults below, so older config files keep working.
 
 ### API Keys Configuration
 ```yaml
@@ -279,6 +379,18 @@ api_keys:
   securitytrails: ""
   shodan: ""
 ```
+
+Most keys are a single value. These take two parts:
+
+| Source | Format |
+|---|---|
+| censys | `id:secret` |
+| circl | `user:password` |
+| dnsarchive | `token:apikey` |
+| domainsproject | `user:password` |
+| fofa | `email:key` |
+| intelx | `host:key`, for example `2.intelx.io:xxxx` |
+| jsmon | `authToken:workspaceId` |
 
 ### Runtime Configuration
 ```yaml
@@ -293,7 +405,8 @@ active_enumeration:
 
 llm_enumeration:
   enabled: false                     # Enable transformer prediction
-  device: "cpu"                      # PyTorch device (cpu/cuda)
+  device: "auto"                     # PyTorch device (auto/cpu/cuda)
+  python: ""                         # Python interpreter for --llm (empty: auto-detect)
   num_predictions: 500               # Predictions per iteration
   max_recursion: 5                   # Maximum iteration depth
   max_tokens: 10                     # Token generation limit
@@ -375,7 +488,7 @@ samoscout update
 ## Performance Characteristics
 
 ### Throughput Metrics
-- Passive sources: 53 concurrent API requests
+- Passive sources: up to 66 concurrent API requests
 - DNS resolution: ~1000-5000 queries/second (puredns)
 - Active candidates: Limited to 25K with random sampling
 - LLM inference: ~10-50 predictions/second (CPU), ~100-200 (GPU)
@@ -441,6 +554,17 @@ func (s *ExampleSource) Run(ctx context.Context, domain string, sess *session.Se
 }
 ```
 
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `massdns not found` | Install massdns, or use WSL on Windows. |
+| `missing Python modules: torch` | `python3 -m pip install torch transformers huggingface_hub`. Set `llm_enumeration.python` to use another interpreter. |
+| httpx fails with `No such option` | That is the Python httpx. Install `go install github.com/projectdiscovery/httpx/cmd/httpx@latest`. |
+| `[ES] skipped` | Elasticsearch is enabled but not running. Set `elasticsearch.enabled: false`. |
+
+`samoscout doctor` checks all of these. Run with `-v` to see every request a source makes.
+
 ## Contributing
 
 Contributions are welcome and essential for the continuous development of samoscout. Your participation helps make this tool more powerful.
@@ -456,7 +580,8 @@ To add a new subdomain service:
 1. **Open an Issue**: Request a new service by opening an issue describing the source and its capabilities
 2. **Check Existing Implementation**: Review the implementation examples in the `pkg/sources/` directory
 3. **Implement the Interface**: Follow the `Source` interface pattern shown above
-4. **Submit a PR**: Share your implementation with the community
+4. **Register the Source**: Add one line to `pkg/sources/registry.go`. If it needs an API key, add the field to `pkg/config/config.go` and `config/config.yaml`
+5. **Submit a PR**: Share your implementation with the community
 
 **Planned Enhancements (TODOs)**
 

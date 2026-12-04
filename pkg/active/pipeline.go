@@ -35,7 +35,7 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 	result := &PipelineResult{}
 
 	if config.Verbose {
-		fmt.Println("[DBG] starting active enumeration pipeline...")
+		fmt.Fprintln(os.Stderr, "[DBG] starting active enumeration pipeline...")
 	}
 
 	domainDir := filepath.Join(config.OutputDir, config.Domain)
@@ -50,11 +50,11 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 		return nil, fmt.Errorf("failed to save passive subdomains: %w", err)
 	}
 	if config.Verbose {
-		fmt.Printf("[DBG] saved %d passive subdomains to %s\n", len(config.PassiveSubdomains), passiveFile)
+		fmt.Fprintf(os.Stderr, "[DBG] saved %d passive subdomains to %s\n", len(config.PassiveSubdomains), passiveFile)
 	}
 
 	if config.Verbose {
-		fmt.Println("[DBG] extracting keywords from passive subdomains...")
+		fmt.Fprintln(os.Stderr, "[DBG] extracting keywords from passive subdomains...")
 	}
 	keywords, err := ExtractKeywords(config.PassiveSubdomains, config.Domain)
 	if err != nil {
@@ -62,7 +62,7 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 	}
 
 	if config.Verbose {
-		fmt.Println("[DBG] cleaning wordlist...")
+		fmt.Fprintln(os.Stderr, "[DBG] cleaning wordlist...")
 	}
 	cleaner := NewWordlistCleaner()
 	cleanedKeywords := cleaner.CleanWordlist(keywords)
@@ -74,11 +74,11 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 	}
 	if config.Verbose {
 		removed := len(keywords) - len(cleanedKeywords)
-		fmt.Printf("[DBG] custom wordlist: %d keywords (%d noise removed)\n", len(cleanedKeywords), removed)
+		fmt.Fprintf(os.Stderr, "[DBG] custom wordlist: %d keywords (%d noise removed)\n", len(cleanedKeywords), removed)
 	}
 
 	if config.Verbose {
-		fmt.Println("[DBG] running dsieve with factor=3...")
+		fmt.Fprintln(os.Stderr, "[DBG] running dsieve with factor=3...")
 	}
 	dsieveF3Output := filepath.Join(config.OutputDir, "dsieve_f3.txt")
 	dsieveF3Subdomains, err := runDsieve(passiveFile, dsieveF3Output, config.DsieveTop, 3)
@@ -86,11 +86,11 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 		return nil, fmt.Errorf("dsieve factor=3 failed: %w", err)
 	}
 	if config.Verbose {
-		fmt.Printf("[DBG] dsieve factor=3: generated %d potential subdomains\n", len(dsieveF3Subdomains))
+		fmt.Fprintf(os.Stderr, "[DBG] dsieve factor=3: generated %d potential subdomains\n", len(dsieveF3Subdomains))
 	}
 
 	if config.Verbose {
-		fmt.Println("[DBG] running dsieve with factor=4...")
+		fmt.Fprintln(os.Stderr, "[DBG] running dsieve with factor=4...")
 	}
 	dsieveF4Output := filepath.Join(config.OutputDir, "dsieve_f4.txt")
 	dsieveF4Subdomains, err := runDsieve(passiveFile, dsieveF4Output, config.DsieveTop, config.DsieveFactor)
@@ -98,7 +98,7 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 		return nil, fmt.Errorf("dsieve factor=4 failed: %w", err)
 	}
 	if config.Verbose {
-		fmt.Printf("[DBG] dsieve factor=4: generated %d potential subdomains\n", len(dsieveF4Subdomains))
+		fmt.Fprintf(os.Stderr, "[DBG] dsieve factor=4: generated %d potential subdomains\n", len(dsieveF4Subdomains))
 	}
 
 	combinedDsieve := MergeAndDeduplicate(dsieveF3Subdomains, dsieveF4Subdomains)
@@ -108,7 +108,7 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 
 	if config.CustomWordlistPath != "" {
 		if config.Verbose {
-			fmt.Printf("[DBG] using custom wordlist from: %s\n", config.CustomWordlistPath)
+			fmt.Fprintf(os.Stderr, "[DBG] using custom wordlist from: %s\n", config.CustomWordlistPath)
 		}
 
 		if _, err := os.Stat(config.CustomWordlistPath); os.IsNotExist(err) {
@@ -120,11 +120,11 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 			return nil, fmt.Errorf("failed to read custom wordlist: %w", err)
 		}
 		if config.Verbose {
-			fmt.Printf("[DBG] custom wordlist: %d words loaded\n", len(baseWordlistWords))
+			fmt.Fprintf(os.Stderr, "[DBG] custom wordlist: %d words loaded\n", len(baseWordlistWords))
 		}
 	} else {
 		if config.Verbose {
-			fmt.Println("[DBG] downloading six2dez default wordlist...")
+			fmt.Fprintln(os.Stderr, "[DBG] downloading six2dez default wordlist...")
 		}
 		six2dezFile := filepath.Join(config.OutputDir, "six2dez_wordlist.txt")
 		if err := DownloadSix2dezWordlist(six2dezFile); err != nil {
@@ -135,12 +135,12 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 			return nil, fmt.Errorf("failed to read six2dez wordlist: %w", err)
 		}
 		if config.Verbose {
-			fmt.Printf("[DBG] six2dez wordlist: %d words loaded\n", len(baseWordlistWords))
+			fmt.Fprintf(os.Stderr, "[DBG] six2dez wordlist: %d words loaded\n", len(baseWordlistWords))
 		}
 	}
 
 	if config.Verbose {
-		fmt.Println("[DBG] combining wordlists...")
+		fmt.Fprintln(os.Stderr, "[DBG] combining wordlists...")
 	}
 	combinedWords := CombineWordlists(cleanedKeywords, baseWordlistWords)
 	combinedWordlistFile := filepath.Join(config.OutputDir, "combined_wordlist.txt")
@@ -148,12 +148,12 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 		return nil, fmt.Errorf("failed to write combined wordlist: %w", err)
 	}
 	if config.Verbose {
-		fmt.Printf("[DBG] combined wordlist: %d unique words\n", len(combinedWords))
+		fmt.Fprintf(os.Stderr, "[DBG] combined wordlist: %d unique words\n", len(combinedWords))
 	}
 
 	if config.Verbose {
-		fmt.Println("[DBG] running mksub for subdomain generation...")
-		fmt.Printf("[DBG] note: using root domain only (%s) to avoid combinatorial explosion\n", config.Domain)
+		fmt.Fprintln(os.Stderr, "[DBG] running mksub for subdomain generation...")
+		fmt.Fprintf(os.Stderr, "[DBG] note: using root domain only (%s) to avoid combinatorial explosion\n", config.Domain)
 	}
 	mksubOutput := filepath.Join(config.OutputDir, "mksub_output.txt")
 	mksubSubdomains, err := runMksub(combinedWordlistFile, config.Domain, mksubOutput, config.Verbose)
@@ -162,7 +162,7 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 	}
 	result.MksubSubdomains = mksubSubdomains
 	if config.Verbose {
-		fmt.Printf("[DBG] mksub: generated %d potential subdomains\n", len(mksubSubdomains))
+		fmt.Fprintf(os.Stderr, "[DBG] mksub: generated %d potential subdomains\n", len(mksubSubdomains))
 	}
 
 	passiveSet := make(map[string]bool)
@@ -189,7 +189,7 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 
 	if totalGenerated > maxSubdomains {
 		if config.Verbose {
-			fmt.Printf("[DBG] shuffling %d subdomains and limiting to %d for resolution\n", totalGenerated, maxSubdomains)
+			fmt.Fprintf(os.Stderr, "[DBG] shuffling %d subdomains and limiting to %d for resolution\n", totalGenerated, maxSubdomains)
 		}
 
 		rand.Seed(time.Now().UnixNano())
@@ -198,9 +198,9 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 		})
 
 		allGeneratedSubdomains = allGeneratedSubdomains[:maxSubdomains]
-		fmt.Printf("[INF] Limited to %d subdomains (from %d total) for resolution\n", maxSubdomains, totalGenerated)
+		fmt.Fprintf(os.Stderr, "[INF] Limited to %d subdomains (from %d total) for resolution\n", maxSubdomains, totalGenerated)
 	} else {
-		fmt.Printf("[INF] Total subdomains to resolve: %d\n", len(allGeneratedSubdomains))
+		fmt.Fprintf(os.Stderr, "[INF] Total subdomains to resolve: %d\n", len(allGeneratedSubdomains))
 	}
 
 	resolvedSubdomains, err := ResolveDNS(allGeneratedSubdomains, config.OutputDir, config.Domain, config.Verbose)
@@ -208,10 +208,10 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 		return nil, fmt.Errorf("DNS resolution failed: %w", err)
 	}
 
-	fmt.Println("[ACTIVE] Running gotator permutations")
+	fmt.Fprintln(os.Stderr, "[ACTIVE] Running gotator permutations")
 
 	if config.Verbose {
-		fmt.Printf("[DBG] using %d active subdomains for permutation\n", len(resolvedSubdomains))
+		fmt.Fprintf(os.Stderr, "[DBG] using %d active subdomains for permutation\n", len(resolvedSubdomains))
 	}
 
 	gotatorInputFile := filepath.Join(config.OutputDir, "resolved_subdomains.txt")
@@ -222,10 +222,10 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 		return nil, fmt.Errorf("gotator failed: %w", err)
 	}
 
-	fmt.Printf("[ACTIVE] Generated %d permutations\n", len(gotatorPerms))
+	fmt.Fprintf(os.Stderr, "[ACTIVE] Generated %d permutations\n", len(gotatorPerms))
 
 	if config.Verbose {
-		fmt.Println("[DBG] resolving gotator permutations with puredns...")
+		fmt.Fprintln(os.Stderr, "[DBG] resolving gotator permutations with puredns...")
 	}
 
 	gotatorResolvedFile := filepath.Join(config.OutputDir, "gotator_resolved.txt")
@@ -237,15 +237,15 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 		return nil, fmt.Errorf("gotator permutation resolution failed: %w", err)
 	}
 
-	fmt.Printf("[ACTIVE] Resolved %d/%d permutations\n", len(gotatorResolved), len(gotatorPerms))
+	fmt.Fprintf(os.Stderr, "[ACTIVE] Resolved %d/%d permutations\n", len(gotatorResolved), len(gotatorPerms))
 
 	finalActiveSubdomains := MergeAndDeduplicate(resolvedSubdomains, gotatorResolved)
 	result.ActiveSubdomains = finalActiveSubdomains
 
-	fmt.Printf("[ACTIVE] Enumeration complete: %d total active subdomains\n", len(finalActiveSubdomains))
+	fmt.Fprintf(os.Stderr, "[ACTIVE] Enumeration complete: %d total active subdomains\n", len(finalActiveSubdomains))
 
 	if config.DeepEnum {
-		fmt.Println("[DEEP] Starting deep level enumeration...")
+		fmt.Fprintln(os.Stderr, "[DEEP] Starting deep level enumeration...")
 
 		deepSubdomains, err := RunDeepEnumeration(
 			finalActiveSubdomains,
@@ -257,12 +257,12 @@ func RunActivePipeline(config PipelineConfig) (*PipelineResult, error) {
 			return nil, fmt.Errorf("deep enumeration failed: %w", err)
 		}
 
-		fmt.Printf("[DEEP] Found %d additional subdomains\n", len(deepSubdomains))
+		fmt.Fprintf(os.Stderr, "[DEEP] Found %d additional subdomains\n", len(deepSubdomains))
 
 		finalActiveSubdomains = MergeAndDeduplicate(finalActiveSubdomains, deepSubdomains)
 		result.ActiveSubdomains = finalActiveSubdomains
 
-		fmt.Printf("[DEEP] Total after deep enumeration: %d subdomains\n", len(finalActiveSubdomains))
+		fmt.Fprintf(os.Stderr, "[DEEP] Total after deep enumeration: %d subdomains\n", len(finalActiveSubdomains))
 	}
 
 	newActiveSubdomains := 0

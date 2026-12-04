@@ -25,13 +25,13 @@ func DownloadResolvers(outputDir string, verbose bool) (string, string, error) {
 
 	if normalExists && trustedExists {
 		if verbose {
-			fmt.Println("[DBG] using cached resolver files (fresh within 24h)")
+			fmt.Fprintln(os.Stderr, "[DBG] using cached resolver files (fresh within 24h)")
 		}
 		return normalResolverFile, trustedResolverFile, nil
 	}
 
 	if verbose {
-		fmt.Println("[DBG] resolver cache expired or missing, downloading fresh resolvers...")
+		fmt.Fprintln(os.Stderr, "[DBG] resolver cache expired or missing, downloading fresh resolvers...")
 	}
 
 	normalURLs := []string{
@@ -44,13 +44,13 @@ func DownloadResolvers(outputDir string, verbose bool) (string, string, error) {
 
 	for i, url := range normalURLs {
 		if verbose {
-			fmt.Printf("[DBG] downloading normal resolver list %d/2 from %s\n", i+1, url)
+			fmt.Fprintf(os.Stderr, "[DBG] downloading normal resolver list %d/2 from %s\n", i+1, url)
 		}
 
 		resolvers, err := downloadResolverList(url)
 		if err != nil {
 			if verbose {
-				fmt.Printf("[DBG] warning: failed to download %s: %v\n", url, err)
+				fmt.Fprintf(os.Stderr, "[DBG] warning: failed to download %s: %v\n", url, err)
 			}
 			continue
 		}
@@ -63,22 +63,22 @@ func DownloadResolvers(outputDir string, verbose bool) (string, string, error) {
 		}
 
 		if verbose {
-			fmt.Printf("[DBG] downloaded %d resolvers from source %d/2\n", len(resolvers), i+1)
+			fmt.Fprintf(os.Stderr, "[DBG] downloaded %d resolvers from source %d/2\n", len(resolvers), i+1)
 		}
 	}
 
 	if verbose {
-		fmt.Println("[DBG] downloading trusted resolver list from trickest...")
+		fmt.Fprintln(os.Stderr, "[DBG] downloading trusted resolver list from trickest...")
 	}
 
 	trustedResolvers, err := downloadResolverList(ResolverTrickestTrusted)
 	if err != nil {
 		if verbose {
-			fmt.Printf("[DBG] warning: failed to download trusted resolvers: %v\n", err)
+			fmt.Fprintf(os.Stderr, "[DBG] warning: failed to download trusted resolvers: %v\n", err)
 		}
 		trustedResolvers = []string{}
 	} else if verbose {
-		fmt.Printf("[DBG] downloaded %d trusted resolvers\n", len(trustedResolvers))
+		fmt.Fprintf(os.Stderr, "[DBG] downloaded %d trusted resolvers\n", len(trustedResolvers))
 	}
 
 	if len(normalResolvers) == 0 && len(trustedResolvers) == 0 {
@@ -90,7 +90,7 @@ func DownloadResolvers(outputDir string, verbose bool) (string, string, error) {
 			return "", "", fmt.Errorf("failed to write normal resolvers: %w", err)
 		}
 		if verbose {
-			fmt.Printf("[DBG] %d normal resolvers saved to %s\n", len(normalResolvers), normalResolverFile)
+			fmt.Fprintf(os.Stderr, "[DBG] %d normal resolvers saved to %s\n", len(normalResolvers), normalResolverFile)
 		}
 	}
 
@@ -99,7 +99,7 @@ func DownloadResolvers(outputDir string, verbose bool) (string, string, error) {
 			return "", "", fmt.Errorf("failed to write trusted resolvers: %w", err)
 		}
 		if verbose {
-			fmt.Printf("[DBG] %d trusted resolvers saved to %s\n", len(trustedResolvers), trustedResolverFile)
+			fmt.Fprintf(os.Stderr, "[DBG] %d trusted resolvers saved to %s\n", len(trustedResolvers), trustedResolverFile)
 		}
 	}
 

@@ -3,21 +3,18 @@ package sources
 import (
 	"context"
 	"fmt"
+	"github.com/samogod/samoscout/pkg/session"
 	"io"
 	"net/http"
 	"regexp"
-	"github.com/samogod/samoscout/pkg/session"
 	"strings"
 )
 
-
 type DigiCert struct{}
-
 
 func (d *DigiCert) Name() string {
 	return "digicert"
 }
-
 
 func (d *DigiCert) Run(ctx context.Context, domain string, s *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -56,10 +53,9 @@ func (d *DigiCert) Run(ctx context.Context, domain string, s *session.Session) <
 
 		src := string(body)
 
-		
 		seen := make(map[string]bool)
 		subdomains := d.extractSubdomains(src, domain, seen)
-		
+
 		for _, subdomain := range subdomains {
 			select {
 			case results <- Result{Source: d.Name(), Value: subdomain, Type: "subdomain"}:
@@ -72,37 +68,31 @@ func (d *DigiCert) Run(ctx context.Context, domain string, s *session.Session) <
 	return results
 }
 
-
 func (d *DigiCert) extractSubdomains(content, domain string, seen map[string]bool) []string {
 	var subdomains []string
-	
-	
-	
+
 	domainRegex := regexp.MustCompile(`([a-zA-Z0-9.-]+\.` + regexp.QuoteMeta(domain) + `)`)
 	matches := domainRegex.FindAllStringSubmatch(content, -1)
-	
+
 	for _, match := range matches {
 		if len(match) > 1 {
 			hostname := strings.TrimSpace(strings.ToLower(match[1]))
-			
-			
+
 			if d.isValidHostname(hostname) && !seen[hostname] {
 				seen[hostname] = true
 				subdomains = append(subdomains, hostname)
 			}
 		}
 	}
-	
-	
+
 	if len(subdomains) == 0 {
 		generalRegex := regexp.MustCompile(`([a-zA-Z0-9.-]+\.[a-zA-Z0-9.-]+)`)
 		generalMatches := generalRegex.FindAllStringSubmatch(content, -1)
-		
+
 		for _, match := range generalMatches {
 			if len(match) > 1 {
 				hostname := strings.TrimSpace(strings.ToLower(match[1]))
-				
-				
+
 				if strings.Contains(hostname, domain) && d.isValidHostname(hostname) && !seen[hostname] {
 					seen[hostname] = true
 					subdomains = append(subdomains, hostname)
@@ -110,45 +100,38 @@ func (d *DigiCert) extractSubdomains(content, domain string, seen map[string]boo
 			}
 		}
 	}
-	
+
 	return subdomains
 }
-
 
 func (d *DigiCert) isValidHostname(hostname string) bool {
 	if hostname == "" {
 		return false
 	}
-	
-	
+
 	if len(hostname) < 3 {
 		return false
 	}
-	
-	
+
 	if strings.Contains(hostname, " ") || strings.Contains(hostname, "\t") || strings.Contains(hostname, "\n") {
 		return false
 	}
-	
-	
+
 	if strings.HasPrefix(hostname, ".") || strings.HasSuffix(hostname, ".") {
 		return false
 	}
-	
-	
+
 	if !strings.Contains(hostname, ".") {
 		return false
 	}
-	
-	
+
 	if strings.Contains(hostname, "..") {
 		return false
 	}
-	
-	
+
 	if strings.Contains(hostname, "*") {
 		return false
 	}
-	
+
 	return true
 }

@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
@@ -87,10 +87,10 @@ func (c *C99) Run(ctx context.Context, domain string, s *session.Session) <-chan
 		seen := make(map[string]bool)
 		for _, data := range c99Resp.Subdomains {
 			hostname := strings.TrimSpace(strings.ToLower(data.Subdomain))
-			
+
 			if !strings.HasPrefix(hostname, ".") && hostname != "" && strings.HasSuffix(hostname, "."+domain) && !seen[hostname] {
 				seen[hostname] = true
-				
+
 				select {
 				case results <- Result{Source: c.Name(), Value: hostname, Type: "subdomain"}:
 				case <-ctx.Done():

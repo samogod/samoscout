@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
@@ -74,14 +74,14 @@ func (c *Chaos) Run(ctx context.Context, domain string, s *session.Session) <-ch
 		seen := make(map[string]bool)
 		for _, subdomain := range chaosResp.Subdomains {
 			cleanSub := strings.TrimSpace(strings.ToLower(subdomain))
-			
+
 			var fullSubdomain string
 			if strings.Contains(cleanSub, ".") {
 				fullSubdomain = cleanSub
 			} else {
 				fullSubdomain = fmt.Sprintf("%s.%s", cleanSub, domain)
 			}
-			
+
 			if fullSubdomain != "" && fullSubdomain != domain && strings.HasSuffix(fullSubdomain, "."+domain) && !seen[fullSubdomain] {
 				seen[fullSubdomain] = true
 

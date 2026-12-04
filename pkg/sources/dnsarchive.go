@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/samogod/samoscout/pkg/session"
 	"io"
 	"net/http"
-	"github.com/samogod/samoscout/pkg/session"
 	"strings"
 )
 
@@ -17,7 +17,7 @@ type DNSArchiveResponse []struct {
 }
 
 func (d *DNSArchive) Name() string {
-	return "DNSArchive"
+	return "dnsarchive"
 }
 
 func (d *DNSArchive) Run(ctx context.Context, domain string, s *session.Session) <-chan Result {
@@ -87,7 +87,6 @@ func (d *DNSArchive) Run(ctx context.Context, domain string, s *session.Session)
 
 		seen := make(map[string]bool)
 		for _, record := range DNSArchiveResp {
-
 			hostname := strings.TrimSuffix(record.Domain, ".")
 			hostname = strings.TrimSpace(strings.ToLower(hostname))
 

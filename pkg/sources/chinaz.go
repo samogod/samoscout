@@ -4,17 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/samogod/samoscout/pkg/session"
 	"io"
 	"net/http"
-	"github.com/samogod/samoscout/pkg/session"
 	"strings"
 )
 
 type Chinaz struct{}
 
 type ChinazResponse struct {
-	StateCode int `json:"StateCode"`
-	Reason    string `json:"Reason"`
+	StateCode int          `json:"StateCode"`
+	Reason    string       `json:"Reason"`
 	Result    ChinazResult `json:"Result"`
 }
 
@@ -25,8 +25,8 @@ type ChinazResult struct {
 }
 
 type ChinazSubdomain struct {
-	DataUrl     string  `json:"DataUrl"`
-	Percent     float64 `json:"Percent"`
+	DataUrl string  `json:"DataUrl"`
+	Percent float64 `json:"Percent"`
 }
 
 func (c *Chinaz) Name() string {
@@ -96,7 +96,7 @@ func (c *Chinaz) Run(ctx context.Context, domain string, s *session.Session) <-c
 		seen := make(map[string]bool)
 		for _, subdomain := range chinazResp.Result.ContributingSubdomainList {
 			hostname := strings.TrimSpace(strings.ToLower(subdomain.DataUrl))
-			
+
 			if hostname != "" && hostname != domain && strings.HasSuffix(hostname, "."+domain) && !seen[hostname] {
 				seen[hostname] = true
 

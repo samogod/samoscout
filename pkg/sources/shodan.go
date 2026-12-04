@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
-
 type Shodan struct{}
-
 
 type ShodanResponse struct {
 	Domain     string   `json:"domain"`
@@ -21,11 +19,9 @@ type ShodanResponse struct {
 	More       bool     `json:"more"`
 }
 
-
 func (s *Shodan) Name() string {
 	return "shodan"
 }
-
 
 func (s *Shodan) Run(ctx context.Context, domain string, session *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -33,7 +29,6 @@ func (s *Shodan) Run(ctx context.Context, domain string, session *session.Sessio
 	go func() {
 		defer close(results)
 
-		
 		if session.Keys.Shodan == "" {
 			results <- Result{Source: s.Name(), Error: fmt.Errorf("Shodan API key not configured")}
 			return
@@ -50,7 +45,7 @@ func (s *Shodan) Run(ctx context.Context, domain string, session *session.Sessio
 			}
 
 			searchURL := fmt.Sprintf("https://api.shodan.io/dns/domain/%s?key=%s&page=%d", domain, session.Keys.Shodan, page)
-			
+
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, searchURL, nil)
 			if err != nil {
 				results <- Result{Source: s.Name(), Error: fmt.Errorf("failed to create request: %w", err)}
@@ -78,9 +73,7 @@ func (s *Shodan) Run(ctx context.Context, domain string, session *session.Sessio
 				return
 			}
 
-			
 			for _, subdomain := range response.Subdomains {
-				
 				var fullDomain string
 				if strings.HasSuffix(subdomain, ".") {
 					fullDomain = subdomain + response.Domain
@@ -89,7 +82,7 @@ func (s *Shodan) Run(ctx context.Context, domain string, session *session.Sessio
 				}
 
 				hostname := strings.TrimSpace(strings.ToLower(fullDomain))
-				
+
 				if hostname != "" && !seen[hostname] {
 					seen[hostname] = true
 

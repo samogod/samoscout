@@ -11,12 +11,22 @@ MODEL_REPO = "HadrianSecurity/subwiz"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gpt_model import GPT
 
+def resolve_device(requested):
+    requested = (requested or "auto").lower()
+    if requested == "auto":
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    if requested.startswith("cuda") and not torch.cuda.is_available():
+        return "cpu"
+    return requested
+
 class LLMInference:
-    def __init__(self):
-        model_path = hf_hub_download(repo_id=MODEL_REPO, filename='model.pt')
-        tokenizer_path = hf_hub_download(repo_id=MODEL_REPO, filename='tokenizer.json')
-        
-        self.model = GPT.from_checkpoint(model_path, device='cpu', tokenizer_path=tokenizer_path)
+    def __init__(self, model_path=None, tokenizer_path=None, device="auto"):
+        if not model_path or not os.path.exists(model_path):
+            model_path = hf_hub_download(repo_id=MODEL_REPO, filename='model.pt')
+        if not tokenizer_path or not os.path.exists(tokenizer_path):
+            tokenizer_path = hf_hub_download(repo_id=MODEL_REPO, filename='tokenizer.json')
+
+        self.model = GPT.from_checkpoint(model_path, device=resolve_device(device), tokenizer_path=tokenizer_path)
         self.model.eval()
         self.tokenizer = PreTrainedTokenizerFast(
             tokenizer_file=tokenizer_path, 
@@ -57,7 +67,11 @@ if __name__ == "__main__":
         input_json = sys.stdin.read()
         input_data = json.loads(input_json)
         
-        llm = LLMInference()
+        llm = LLMInference(
+            model_path=input_data.get("model_path"),
+            tokenizer_path=input_data.get("tokenizer_path"),
+            device=input_data.get("device", "auto"),
+        )
         predictions = llm.predict(
             subdomains=input_data.get("subdomains", []),
             apex=input_data.get("apex", ""),
@@ -71,4 +85,3 @@ if __name__ == "__main__":
     except Exception as e:
         print(json.dumps({"error": str(e)}))
         sys.exit(1)
-

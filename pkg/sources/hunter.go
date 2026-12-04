@@ -5,19 +5,17 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
-
 type Hunter struct{}
 
-
 type HunterResponse struct {
-	Code    int         `json:"code"`
-	Data    HunterData  `json:"data"`
-	Message string      `json:"message"`
+	Code    int        `json:"code"`
+	Data    HunterData `json:"data"`
+	Message string     `json:"message"`
 }
 
 type HunterData struct {
@@ -33,11 +31,9 @@ type HunterInfo struct {
 	Protocol string `json:"protocol"`
 }
 
-
 func (h *Hunter) Name() string {
 	return "hunter"
 }
-
 
 func (h *Hunter) Run(ctx context.Context, domain string, s *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -45,13 +41,11 @@ func (h *Hunter) Run(ctx context.Context, domain string, s *session.Session) <-c
 	go func() {
 		defer close(results)
 
-		
 		if s.Keys.Hunter == "" {
 			results <- Result{Source: h.Name(), Error: fmt.Errorf("Hunter API key not configured")}
 			return
 		}
 
-		
 		var pages = 1
 		seen := make(map[string]bool)
 
@@ -62,12 +56,10 @@ func (h *Hunter) Run(ctx context.Context, domain string, s *session.Session) <-c
 			default:
 			}
 
-			
 			query := fmt.Sprintf("domain=\"%s\"", domain)
 			qbase64 := base64.URLEncoding.EncodeToString([]byte(query))
 
-			
-			url := fmt.Sprintf("https://hunter.qianxin.com/openApi/search?api-key=%s&search=%s&page=%d&page_size=100&is_web=3", 
+			url := fmt.Sprintf("https://hunter.qianxin.com/openApi/search?api-key=%s&search=%s&page=%d&page_size=100&is_web=3",
 				s.Keys.Hunter, qbase64, currentPage)
 
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -76,7 +68,6 @@ func (h *Hunter) Run(ctx context.Context, domain string, s *session.Session) <-c
 				return
 			}
 
-			
 			req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
 			req.Header.Set("Accept", "application/json")
 
@@ -102,28 +93,24 @@ func (h *Hunter) Run(ctx context.Context, domain string, s *session.Session) <-c
 				return
 			}
 
-			
 			var hunterResp HunterResponse
 			if err := json.NewDecoder(resp.Body).Decode(&hunterResp); err != nil {
 				results <- Result{Source: h.Name(), Error: fmt.Errorf("failed to decode JSON for page %d: %w", currentPage, err)}
 				return
 			}
 
-			
 			if hunterResp.Code == 401 || hunterResp.Code == 400 {
 				results <- Result{Source: h.Name(), Error: fmt.Errorf("Hunter API error: %s (code: %d)", hunterResp.Message, hunterResp.Code)}
 				return
 			}
 
-			
 			if hunterResp.Data.Total > 0 {
 				for _, hunterInfo := range hunterResp.Data.InfoArr {
 					hostname := strings.TrimSpace(strings.ToLower(hunterInfo.Domain))
-					
-					
-					if hostname != "" && hostname != domain && 
-					   strings.HasSuffix(hostname, "."+domain) && 
-					   h.isValidHostname(hostname) && !seen[hostname] {
+
+					if hostname != "" && hostname != domain &&
+						strings.HasSuffix(hostname, "."+domain) &&
+						h.isValidHostname(hostname) && !seen[hostname] {
 						seen[hostname] = true
 
 						select {
@@ -134,7 +121,6 @@ func (h *Hunter) Run(ctx context.Context, domain string, s *session.Session) <-c
 					}
 				}
 
-				
 				if currentPage == 1 {
 					pages = hunterResp.Data.Total/100 + 1
 					if pages > 10 {
@@ -148,13 +134,11 @@ func (h *Hunter) Run(ctx context.Context, domain string, s *session.Session) <-c
 	return results
 }
 
-
 func (h *Hunter) isValidHostname(hostname string) bool {
 	if len(hostname) == 0 || len(hostname) > 253 {
 		return false
 	}
 
-	
 	if strings.HasPrefix(hostname, ".") || strings.HasSuffix(hostname, ".") {
 		return false
 	}
@@ -163,21 +147,18 @@ func (h *Hunter) isValidHostname(hostname string) bool {
 		return false
 	}
 
-	
 	if !strings.Contains(hostname, ".") {
 		return false
 	}
 
-	
 	for _, char := range hostname {
-		if !((char >= 'a' && char <= 'z') || 
-			 (char >= '0' && char <= '9') || 
-			 char == '-' || char == '.') {
+		if !((char >= 'a' && char <= 'z') ||
+			(char >= '0' && char <= '9') ||
+			char == '-' || char == '.') {
 			return false
 		}
 	}
 
-	
 	if strings.HasPrefix(hostname, "-") || strings.HasSuffix(hostname, "-") {
 		return false
 	}

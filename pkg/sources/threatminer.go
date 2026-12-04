@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
-
 type ThreatMiner struct{}
-
 
 type ThreatMinerResponse struct {
 	StatusCode    string   `json:"status_code"`
@@ -19,11 +17,9 @@ type ThreatMinerResponse struct {
 	Results       []string `json:"results"`
 }
 
-
 func (t *ThreatMiner) Name() string {
 	return "threatminer"
 }
-
 
 func (t *ThreatMiner) Run(ctx context.Context, domain string, session *session.Session) <-chan Result {
 	results := make(chan Result)
@@ -33,7 +29,7 @@ func (t *ThreatMiner) Run(ctx context.Context, domain string, session *session.S
 
 		seen := make(map[string]bool)
 		url := fmt.Sprintf("https://api.threatminer.org/v2/domain.php?q=%s&rt=5", domain)
-		
+
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
 			results <- Result{Source: t.Name(), Error: fmt.Errorf("failed to create request: %w", err)}
@@ -60,16 +56,14 @@ func (t *ThreatMiner) Run(ctx context.Context, domain string, session *session.S
 			return
 		}
 
-		
 		if response.StatusCode != "200" {
 			results <- Result{Source: t.Name(), Error: fmt.Errorf("API returned status code: %s, message: %s", response.StatusCode, response.StatusMessage)}
 			return
 		}
 
-		
 		for _, subdomain := range response.Results {
 			hostname := strings.TrimSpace(strings.ToLower(subdomain))
-			
+
 			if hostname != "" && !seen[hostname] {
 				seen[hostname] = true
 

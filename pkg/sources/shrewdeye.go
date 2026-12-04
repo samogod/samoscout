@@ -4,8 +4,8 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"net/http"
 	"github.com/samogod/samoscout/pkg/session"
+	"net/http"
 	"strings"
 )
 
@@ -55,19 +55,19 @@ func (s *ShrewdEye) Run(ctx context.Context, domain string, sess *session.Sessio
 
 		scanner := bufio.NewScanner(resp.Body)
 		seen := make(map[string]bool)
-		
+
 		for scanner.Scan() {
 			line := scanner.Text()
-			
+
 			if line == "" {
 				continue
 			}
 
 			subdomain := strings.TrimSpace(strings.ToLower(line))
-			
+
 			if s.isValidSubdomain(subdomain, domain) && !seen[subdomain] {
 				seen[subdomain] = true
-				
+
 				select {
 				case results <- Result{Source: s.Name(), Value: subdomain, Type: "subdomain"}:
 				case <-ctx.Done():
